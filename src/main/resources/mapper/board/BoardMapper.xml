@@ -7,6 +7,7 @@
     <sql id="boardPolicyColumns">
         board_id              AS boardId,
         name,
+        member_name           AS memberName,
         read_scope            AS readScope,
         write_level           AS writeLevel,
         display_order         AS displayOrder,
@@ -358,7 +359,7 @@
     </select>
 
     <select id="findPostNotificationContext" resultType="map">
-        SELECT b.name AS boardName, p.title AS postTitle, p.content AS postContent
+        SELECT COALESCE(NULLIF(b.member_name, ''), b.name) AS boardName, p.title AS postTitle, p.content AS postContent
         FROM posts p
                  JOIN boards b ON b.board_id = p.board_id
         WHERE p.post_id = #{postId}

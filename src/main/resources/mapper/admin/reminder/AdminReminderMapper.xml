@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.back.admin.reminder.mapper.AdminReminderMapper">
+
+    <select id="findLastQuoteEndDate" resultType="java.time.LocalDate">
+        SELECT MAX(end_date)
+        FROM quotes
+        WHERE state = 'normal'
+    </select>
+
+    <select id="countActiveStudents" resultType="int">
+        SELECT COUNT(*)
+        FROM users
+        WHERE is_deleted = 0
+          AND member_type = 'STUDENT'
+    </select>
+
+    <!-- 같은 할 일 알림을 이미 보냈는가. 알림함 행(state 무관 — 받은 사람이 지웠어도 보낸 것은 보낸 것)으로 판정한다 -->
+    <select id="existsTaskSentSince" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM notifications
+            WHERE type = 'ADMIN_TASK'
+              AND target_type = #{targetType}
+              AND created_at &gt;= #{since}
+        )
+    </select>
+
+</mapper>

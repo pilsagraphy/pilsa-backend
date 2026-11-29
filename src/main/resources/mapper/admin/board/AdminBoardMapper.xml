@@ -13,10 +13,10 @@
         )
     </select>
     <insert id="insertBoard" useGeneratedKeys="true" keyProperty="board.boardId">
-        INSERT INTO boards (name, read_scope, write_level, display_order,
+        INSERT INTO boards (name, member_name, read_scope, write_level, display_order,
                             allow_comment, allow_attachment, category_mode,
                             default_category_id, allow_anonymous, allow_private_comment, state)
-        VALUES (#{board.name}, #{board.readScope}, #{board.writeLevel},
+        VALUES (#{board.name}, #{board.memberName}, #{board.readScope}, #{board.writeLevel},
                 COALESCE(#{board.displayOrder},
                          (SELECT * FROM (SELECT COALESCE(MAX(display_order),0)+1 FROM boards WHERE state = 'normal') t)),
                 #{board.allowComment}, #{board.allowAttachment}, #{board.categoryMode},
@@ -26,6 +26,8 @@
         UPDATE boards
         <set>
             <if test="board.name != null">name = #{board.name},</if>
+            <!-- 빈 문자열이면 지운다(NULL = name 그대로 보임) -->
+            <if test="board.memberName != null">member_name = NULLIF(#{board.memberName}, ''),</if>
             <if test="board.readScope != null">read_scope = #{board.readScope},</if>
             <if test="board.writeLevel != null">write_level = #{board.writeLevel},</if>
             <!-- display_order 는 여기서 쓰지 않는다 — 한 행만 바꾸면 나머지가 밀리지 않아

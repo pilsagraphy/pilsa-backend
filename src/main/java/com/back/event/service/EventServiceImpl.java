@@ -3,6 +3,7 @@ package com.back.event.service;
 import com.back.event.dto.*;
 import com.back.event.exception.EventException;
 import com.back.event.mapper.EventMapper;
+import com.back.global.security.AuthUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -31,19 +32,28 @@ public class EventServiceImpl implements EventService {
 
         log.info("조회 기간 변환: {} ~ {} -> {} ~ {}", from, to, formattedFrom, formattedTo);
 
-        List<EventDataResponse> events = eventMapper.findEventsByPeriod(formattedFrom, formattedTo);
+        List<EventDataResponse> events = eventMapper.findEventsByPeriod(formattedFrom, formattedTo, viewerSeesAlumni());
         attachImages(events);
         return new EventPageResponse("일정 목록을 성공적으로 불러왔습니다.", events);
     }
 
     @Override
     public EventResponse getEventById(Long eventId) {
-        EventDataResponse event = eventMapper.findEventById(eventId);
+        // 동문회 전용 일정은 볼 수 없는 사람에게 없는 일정과 똑같이 404 (있다는 것도 알리지 않는다)
+        EventDataResponse event = eventMapper.findEventById(eventId, viewerSeesAlumni());
         if (event == null) {
             throw new EventException("해당 일정을 찾을 수 없습니다.", HttpStatus.NOT_FOUND);
         }
         attachImages(List.of(event));
         return new EventResponse("일정 상세 정보를 성공적으로 불러왔습니다.", event);
+    }
+
+    /**
+     * 지금 요청한 사람이 동문회 전용 일정을 볼 수 있는가 — 로그인한 동문회 회원과 관리자.
+     * 일정 API 는 비로그인 공개 경로라 토큰이 있으면 필터가 인증을 심고, 없으면 익명이다.
+     */
+    private static boolean viewerSeesAlumni() {
+        return EventAudience.canSeeAlumni(AuthUtils.memberType(), AuthUtils.adminLevel());
     }
 
     /** 일정들의 이미지를 한 번의 쿼리로 받아 각 일정에 붙인다 (없으면 빈 목록 그대로) */
@@ -66,7 +76,9 @@ public class EventServiceImpl implements EventService {
     public EventImageRow getImageForDownload(Long imageId) {
         EventImageRow row = eventMapper.findImageRow(imageId);
         // 없는 이미지 · 지운 이미지 · 지운 일정의 이미지는 전부 404 로 통일 (존재 여부를 알리지 않는다)
-        if (row == null || !"normal".equals(row.getState()) || !"normal".equals(row.getEventState())) {
+        // 동문회 전용 일정의 이미지도 볼 수 없는 사람에게는 같은 404 — 화면은 로그인 토큰을 실어 받아 간다(AuthedImage)
+        if (row == null || !"normal".equals(row.getState()) || !"normal".equals(row.getEventState())
+                || !EventAudience.isVisible(row.getEventAudience(), AuthUtils.memberType(), AuthUtils.adminLevel())) {
             throw new EventException("존재하지 않는 이미지입니다.", HttpStatus.NOT_FOUND);
         }
         return row;
@@ -100,7 +112,20 @@ public class EventServiceImpl implements EventService {
      */
     @Override
     public String buildEventFeed(Long eventId) {
-        EventCalendarRow row = eventMapper.findOneForCalendar(eventId);
+        return buildEventFeed(eventId, viewerSeesAlumni());
+    }
+
+    /**
+     * 연동 캘린더(네이버)에 넣을 ICS — 받는 사람 판정은 호출한 쪽(연동 대상 고르기)이 이미 했으므로
+     * 요청자 기준 공개 판정 없이 만든다. 비동기 스레드라 요청자도 없다.
+     */
+    @Override
+    public String buildEventFeedForSync(Long eventId) {
+        return buildEventFeed(eventId, true);
+    }
+
+    private String buildEventFeed(Long eventId, boolean includeAlumni) {
+        EventCalendarRow row = eventMapper.findOneForCalendar(eventId, includeAlumni);
         if (row == null) {
             throw new EventException("존재하지 않거나 삭제된 일정입니다.", HttpStatus.NOT_FOUND);
         }

@@ -10,6 +10,7 @@
         title,
         category,
         description,
+        audience,
         DATE_FORMAT(start_at, '%Y%m%d')                          AS startDate,
         DATE_FORMAT(DATE_ADD(end_at, INTERVAL 1 DAY), '%Y%m%d')  AS endDateExclusive,
         <!-- 종일 여부. 별도 컬럼 없이 시각으로 판단한다 (시각을 지정한 일정은 종료가 00:00 일 수 없다) -->
@@ -21,18 +22,22 @@
         DATE_FORMAT(CONVERT_TZ(updated_at, '+09:00', '+00:00'), '%Y%m%dT%H%i%sZ') AS dtstamp
     </sql>
 
+    <!-- 공개 구독 피드. 구글·애플 서버가 로그인 없이 가져가므로 동문회 전용 일정은 넣지 않는다 (PM 2026-11-29) -->
     <select id="findAllForCalendar" resultType="com.back.event.dto.EventCalendarRow">
         SELECT <include refid="calendarRowColumns"/>
         FROM events
         WHERE state = 'normal'
+          AND audience &lt;&gt; 'ALUMNI'
         ORDER BY start_at ASC, event_id ASC
     </select>
 
+    <!-- 일정 1건 ICS. 동문회 전용은 볼 수 있는 사람(includeAlumni)에게만 -->
     <select id="findOneForCalendar" resultType="com.back.event.dto.EventCalendarRow">
         SELECT <include refid="calendarRowColumns"/>
         FROM events
         WHERE event_id = #{eventId}
           AND state = 'normal'
+          <if test="!includeAlumni">AND audience &lt;&gt; 'ALUMNI'</if>
     </select>
 
     <select id="findEventsByPeriod" resultType="com.back.event.dto.EventDataResponse">
@@ -41,6 +46,7 @@
             title,
             category,
             description,
+            audience,
             DATE_FORMAT(start_at, '%Y-%m-%d') AS startDate,
             DATE_FORMAT(end_at, '%Y-%m-%d') AS endDate,
             <!-- 종일 일정(둘 다 00:00)이면 시각을 내려보내지 않는다 — 화면이 있을 때만 덧붙인다 -->
@@ -52,6 +58,8 @@
         WHERE state = 'normal'
           AND start_at &lt;= #{to}
           AND end_at &gt;= #{from}
+          <!-- 동문회 전용은 로그인한 동문회 회원·관리자에게만 (재학생·비로그인에게는 있다는 것도 안 보인다) -->
+          <if test="!includeAlumni">AND audience &lt;&gt; 'ALUMNI'</if>
         ORDER BY start_at ASC
     </select>
 
@@ -61,6 +69,7 @@
             title,
             category,
             description,
+            audience,
             DATE_FORMAT(start_at, '%Y-%m-%d') AS startDate,
             DATE_FORMAT(end_at, '%Y-%m-%d') AS endDate,
             <!-- 종일 일정(둘 다 00:00)이면 시각을 내려보내지 않는다 — 화면이 있을 때만 덧붙인다 -->
@@ -70,6 +79,7 @@
                  THEN NULL ELSE DATE_FORMAT(end_at, '%H:%i') END AS endTime
         FROM events
         WHERE event_id = #{eventId} AND state = 'normal'
+          <if test="!includeAlumni">AND audience &lt;&gt; 'ALUMNI'</if>
     </select>
 
     <!-- 일정 카테고리 목록 (event_categories 가 events.category 값의 정본) -->
@@ -95,7 +105,8 @@
     <!-- 이미지 한 장 (공개 다운로드). 소속 일정이 지워졌으면 같이 숨긴다 -->
     <select id="findImageRow" resultType="com.back.event.dto.EventImageRow">
         SELECT i.image_id AS imageId, i.event_id AS eventId, i.file_url AS fileUrl, i.file_name AS fileName,
-               i.file_type AS fileType, i.file_size AS fileSize, i.state, e.state AS eventState
+               i.file_type AS fileType, i.file_size AS fileSize, i.state, e.state AS eventState,
+               e.audience AS eventAudience
         FROM event_images i
         JOIN events e ON e.event_id = i.event_id
         WHERE i.image_id = #{imageId}

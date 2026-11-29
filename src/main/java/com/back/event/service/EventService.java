@@ -14,7 +14,11 @@ public interface EventService {
     String buildCalendarFeed();
 
     // 3. 일정 1건짜리 ICS (Public) — 구독 경로가 없는 안드로이드에서 "이 일정만 담기" 용
+    //    동문회 전용 일정은 볼 수 있는 사람(로그인한 동문회 회원·관리자)에게만
     String buildEventFeed(Long eventId);
+
+    // 3-1. 연동 캘린더에 넣을 일정 1건 ICS — 요청자 판정 없이 (받는 사람은 연동 쪽이 고른다)
+    String buildEventFeedForSync(Long eventId);
 
     // 4. 일정 상세 조회 (Public)
     EventResponse getEventById(Long eventId);

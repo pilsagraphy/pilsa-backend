@@ -13,6 +13,8 @@ import lombok.ToString;
 @ToString
 public class BoardSaveRequest {
     private String name;                  // 게시판 이름 (한글, 살아있는 게시판끼리 중복 불가)
+    // 회원에게 보이는 이름 (선택, 비우면 name 그대로). 재학생/동문회 공지게시판을 회원에게는 '공지게시판' 으로 보이게 할 때
+    private String memberName;
     private String readScope;             // MEMBER(재학+졸업) / STUDENT(재학) / ALUMNI(졸업) — 전체 공개(ALL) 불가
     private Integer writeLevel;           // 0=일반회원, 1~3=관리자 레벨
     private Integer displayOrder;         // 노출 순서 = "몇 번째"(1부터). 나머지는 서버가 밀어준다. 미지정 시 맨 뒤

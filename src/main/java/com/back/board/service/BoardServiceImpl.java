@@ -10,6 +10,7 @@ import com.back.global.security.AuthUtils;
 import com.back.global.util.FileStorageUtil;
 import com.back.global.util.PageUtils;
 import com.back.mypage.notification.dto.NotificationType;
+import com.back.mypage.notification.dto.NotifyTarget;
 import com.back.mypage.notification.service.NotificationPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -244,6 +245,8 @@ public class BoardServiceImpl implements BoardService {
 
         applyWritePolicy(policy, request);
         boolean pinned = resolvePinned(policy, request.getCategoryId());
+        // 알림 대상은 글을 만들기 전에 판정한다 — 못 보내는 대상이면 403 으로 돌려보내고 글도 남기지 않는다
+        String notifyTarget = pinned ? resolveNotifyTarget(policy, request.getNotifyTarget(), request.getNotify(), true) : null;
 
         boardMapper.insertPost(request, userId, boardId, pinned);
         saveAttachments(policy, userId, request.getPostId(), request.getFiles());
@@ -264,9 +267,9 @@ public class BoardServiceImpl implements BoardService {
             attachmentService.syncInlineAttachments(request.getPostId(), request.getContent());
         }
 
-        // '중요' 로 올라온 글은 열람 가능한 회원 전원에게 알린다 — 관리자가 '알림 보내기'를 끄면 안 보낸다 (PM, 2026-09-21)
-        if (pinned && !Boolean.FALSE.equals(request.getNotify())) {
-            notifyPinnedPost(policy, request.getPostId(), boardId, userId, false);
+        // '중요' 로 올라온 글은 고른 쪽(재학생/동문회/전체) 회원에게 알린다 — '안 보냄' 이면 안 보낸다 (PM 2026-09-21 · 11-29)
+        if (notifyTarget != null) {
+            notifyPinnedPost(notifyTarget, request.getPostId(), boardId, userId, false);
         }
 
         // 생성 PK 반환 — 프론트가 등록 직후 상세 페이지로 이동하는 데 필요
@@ -274,10 +277,20 @@ public class BoardServiceImpl implements BoardService {
     }
 
     /**
-     * 중요 글 알림 — 그 게시판을 열람할 수 있는 회원 전원(작성자 제외).
+     * 중요 글 알림 대상 — 볼 수 있는 쪽 안에서만 (재학생 공지 → 재학생, 동문회 공지 → 동문회, 같이 쓰는 게시판 → 양쪽 후보).
+     * 레벨 1·2 는 자기 신분에게만, 레벨 3 은 후보 어디에나 (NotifyTarget). null 이면 안 보낸다.
+     */
+    private String resolveNotifyTarget(BoardPolicy policy, String requested, Boolean legacyNotify, boolean sendByDefault) {
+        String visibleScope = policy.isScopedToOneType() ? policy.getReadScope() : NotifyTarget.MEMBER;
+        return NotifyTarget.resolve(requested, legacyNotify, sendByDefault,
+                AuthUtils.memberType(), AuthUtils.adminLevel(), visibleScope);
+    }
+
+    /**
+     * 중요 글 알림 — 대상(target) 쪽 회원 전원(작성자 제외). 관리자도 자기 신분 쪽만 받는다.
      * 댓글 알림과 같은 규칙으로 실패는 삼킨다(알림이 글 등록을 되돌리면 안 된다). 푸시는 @Async 라 여기서 기다리지 않는다
      */
-    private void notifyPinnedPost(BoardPolicy policy, Long postId, Long boardId, Long authorId, boolean edited) {
+    private void notifyPinnedPost(String target, Long postId, Long boardId, Long authorId, boolean edited) {
         try {
             Map<String, Object> context = boardMapper.findPostNotificationContext(postId);
             // 제목 "[게시판] 글 제목", 본문은 글 앞부분 미리보기(마크다운 걷어냄). 이모지는 푸시에서만 붙인다 (알림함은 아이콘)
@@ -292,7 +305,7 @@ public class BoardServiceImpl implements BoardService {
                     : com.back.global.util.MarkdownText.preview(String.valueOf(context.get("postContent")), 120);
             if (message.isBlank()) message = "중요 글이 올라왔어요.";
 
-            List<Long> receivers = notificationMapper.findReadableUserIds(policy.getReadScope());
+            List<Long> receivers = notificationMapper.findUserIdsByTarget(target);
             for (Long receiverId : receivers) {
                 if (receiverId.equals(authorId)) continue;
                 notificationPublisher.publish(receiverId, NotificationType.PINNED_POST, "post", postId, boardId,
@@ -366,7 +379,9 @@ public class BoardServiceImpl implements BoardService {
         boolean pinned = resolvePinned(policy, request.getCategoryId());
         // 알림은 관리자가 정한다(notify). 안 보내오면(구버전) 새로 중요가 붙을 때만 — 이미 중요였던 글을 고칠 때마다 알리면 시끄럽다
         boolean newlyPinned = pinned && !boardMapper.isPostPinned(postId);
-        boolean sendPinnedNotice = pinned && (request.getNotify() != null ? request.getNotify() : newlyPinned);
+        String notifyTarget = pinned
+                ? resolveNotifyTarget(policy, request.getNotifyTarget(), request.getNotify(), newlyPinned)
+                : null;
 
         // 고치기 전 문장을 남긴다 (신고·조치 검토용). 실패해도 수정은 진행된다
         contentRevisionService.snapshot("post", postId, ContentRevisionService.TRIGGER_EDIT, currentUserId);
@@ -376,8 +391,8 @@ public class BoardServiceImpl implements BoardService {
             // state != normal (블라인드/삭제) 이거나 존재하지 않는 글
             throw new BoardException("수정할 수 없는 게시글입니다.", HttpStatus.NOT_FOUND);
         }
-        if (sendPinnedNotice) {
-            notifyPinnedPost(policy, postId, boardId, authorId, !newlyPinned);
+        if (notifyTarget != null) {
+            notifyPinnedPost(notifyTarget, postId, boardId, authorId, !newlyPinned);
         }
 
         // 첨부는 증분 처리: 지운 것만 소프트삭제하고, 새로 올린 것만 추가한다

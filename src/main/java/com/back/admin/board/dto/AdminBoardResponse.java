@@ -9,6 +9,7 @@ import lombok.Setter;
 public class AdminBoardResponse {
     private Long boardId;
     private String boardName;   // 한글 게시판명 — 응답 필드 boardName 컨벤션
+    private String memberName;  // 회원에게 보이는 이름 (없으면 null = boardName 그대로)
     private int postCount;
     private String readScope;
     private Integer writeLevel;

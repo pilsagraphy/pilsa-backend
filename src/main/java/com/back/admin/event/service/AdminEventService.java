@@ -1,5 +1,6 @@
 package com.back.admin.event.service;
 
+import com.back.event.dto.EventAudience;
 import com.back.event.dto.EventImageResponse;
 import com.back.event.dto.EventImageRow;
 import com.back.event.dto.EventRequest;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import com.back.mypage.calendar.service.GoogleCalendarSyncService;
 import com.back.mypage.notification.dto.NotificationType;
+import com.back.mypage.notification.dto.NotifyTarget;
 import com.back.mypage.notification.mapper.NotificationMapper;
 import com.back.mypage.notification.service.NotificationPublisher;
 import lombok.extern.slf4j.Slf4j;
@@ -76,10 +78,16 @@ public class AdminEventService {
         }
     }
 
-    /** 일정 알림 — 회원 전원. 실패해도 등록·수정은 되돌리지 않는다 (알림은 부가 기능). edited 면 "(수정)" 을 붙인다 */
-    private void notifyEvent(Long eventId, boolean edited) {
+    /**
+     * 일정 알림 — target(NotifyTarget STUDENT/ALUMNI/MEMBER) 쪽 회원 전원. 관리자도 자기 신분 쪽만 받는다.
+     * 실패해도 등록·수정은 되돌리지 않는다 (알림은 부가 기능). edited 면 "(수정)" 을 붙인다
+     */
+    private void notifyEvent(Long eventId, boolean edited, String target) {
+        if (target == null) {
+            return;
+        }
         try {
-            com.back.event.dto.EventDataResponse event = eventMapper.findEventById(eventId);
+            com.back.event.dto.EventDataResponse event = eventMapper.findEventById(eventId, true);
             if (event == null) return;
             // 제목 "[구분] 일정 제목", 본문은 기간. 이모지는 푸시에서만 붙인다 (알림함은 아이콘)
             String category = event.getCategory() == null ? "" : "[" + event.getCategory() + "] ";
@@ -87,7 +95,7 @@ public class AdminEventService {
             String message = formatPeriod(event.getStartDate(), event.getEndDate(),
                     event.getStartTime(), event.getEndTime());
             String finalTitle = title.length() > 100 ? title.substring(0, 97) + "…" : title;
-            for (Long receiverId : notificationMapper.findAllActiveUserIds()) {
+            for (Long receiverId : notificationMapper.findUserIdsByTarget(target)) {
                 notificationPublisher.publish(receiverId, NotificationType.EVENT, "event", eventId, null,
                         finalTitle, message);
             }
@@ -106,9 +114,7 @@ public class AdminEventService {
     @Transactional
     public List<EventImageResponse> uploadImages(Long eventId, List<MultipartFile> files) {
         checkAdminRole();
-        if (!adminEventMapper.existsEvent(eventId)) {
-            throw new EventException("해당 일정을 찾을 수 없습니다.", HttpStatus.NOT_FOUND);
-        }
+        requireManageable(eventId);
         if (files == null || files.isEmpty()) {
             throw new EventException("올릴 이미지를 골라 주세요.", HttpStatus.BAD_REQUEST);
         }
@@ -143,6 +149,7 @@ public class AdminEventService {
     @Transactional
     public void deleteImage(Long eventId, Long imageId) {
         checkAdminRole();
+        requireManageable(eventId);
         EventImageRow row = adminEventMapper.findImage(eventId, imageId);
         if (row == null) {
             throw new EventException("해당 이미지를 찾을 수 없습니다.", HttpStatus.NOT_FOUND);
@@ -156,6 +163,54 @@ public class AdminEventService {
         if (!AuthUtils.isAdmin()) {
             throw new EventException("관리자 권한이 필요합니다.", HttpStatus.FORBIDDEN);
         }
+    }
+
+    /**
+     * 등록할 일정 대상 판정 (PM 2026-11-29).
+     * 재학생 관리자는 재학생 일정만, 동문회 관리자는 동문회 전용·전체 중에서, 레벨 3 은 셋 다.
+     * 안 보내오면(옛 화면) 고를 수 있는 것 중 첫 번째 — 재학생 관리자·레벨 3 은 재학생, 동문회 관리자는 동문회 전용.
+     */
+    private String resolveAudience(String requested) {
+        List<String> allowed = EventAudience.manageable(AuthUtils.memberType(), AuthUtils.adminLevel());
+        if (requested == null || requested.isBlank()) {
+            if (allowed.isEmpty()) {
+                throw new EventException("관리자 권한이 필요합니다.", HttpStatus.FORBIDDEN);
+            }
+            return allowed.get(0);
+        }
+        String audience = requested.trim().toUpperCase();
+        if (!EventAudience.isValid(audience)) {
+            throw new EventException("일정 대상은 STUDENT(재학생) · ALUMNI(동문회 전용) · MEMBER(전체) 중 하나입니다.", HttpStatus.BAD_REQUEST);
+        }
+        if (!allowed.contains(audience)) {
+            throw new EventException(EventAudience.label(audience) + " 일정은 등록할 수 없습니다.", HttpStatus.FORBIDDEN);
+        }
+        return audience;
+    }
+
+    /**
+     * 수정·삭제·이미지 권한 — 등록 권한과 같다 (재학생 일정은 재학생 관리자, 동문회 전용·전체는 동문회 관리자, 레벨 3 은 전부).
+     * 없거나 지운 일정이면 404. 일정의 대상을 돌려준다.
+     */
+    private String requireManageable(Long eventId) {
+        String audience = adminEventMapper.findAudience(eventId);
+        if (audience == null) {
+            throw new EventException("해당 일정을 찾을 수 없습니다.", HttpStatus.NOT_FOUND);
+        }
+        if (!EventAudience.manageable(AuthUtils.memberType(), AuthUtils.adminLevel()).contains(audience)) {
+            throw new EventException(EventAudience.label(audience) + " 일정은 고칠 수 없습니다.", HttpStatus.FORBIDDEN);
+        }
+        return audience;
+    }
+
+    /**
+     * 알림 대상 — 볼 수 있는 쪽 안에서만, 레벨 1·2 는 자기 신분에게만 (NotifyTarget).
+     * 동문회 전용 일정은 동문회만 볼 수 있으니 동문회에만, 재학생·전체 일정은 공개라 양쪽이 후보다.
+     */
+    private String resolveNotifyTarget(String requested, Boolean legacyNotify, boolean sendByDefault, String audience) {
+        String visibleScope = EventAudience.ALUMNI.equals(audience) ? NotifyTarget.ALUMNI : NotifyTarget.MEMBER;
+        return NotifyTarget.resolve(requested, legacyNotify, sendByDefault,
+                AuthUtils.memberType(), AuthUtils.adminLevel(), visibleScope);
     }
 
     /**
@@ -211,6 +266,9 @@ public class AdminEventService {
         validateTimes(request.getStartDate(), request.getEndDate(),
                 request.getStartTime(), request.getEndTime());
         request.setCategory(normalizeCategory(request.getCategory()));
+        request.setAudience(resolveAudience(request.getAudience()));
+        // 알림 대상은 저장 전에 판정한다 — 못 보내는 대상이면 일정도 만들지 않고 403 으로 돌려보낸다
+        String notifyTarget = resolveNotifyTarget(request.getNotifyTarget(), request.getNotify(), true, request.getAudience());
 
         // 등록 시에는 ERD 구조상 누가 등록했는지(user_id)가 필요하므로 가져옴
         Long userId = AuthUtils.currentUserId();
@@ -221,10 +279,8 @@ public class AdminEventService {
         afterCommit(() -> calendarSyncService.onEventCreated(eventId));
         afterCommit(() -> naverCalendarService.onEventCreated(eventId));
         afterCommit(() -> kakaoCalendarService.onEventCreated(eventId));
-        // 회원 전원에게 알림 — 관리자가 '알림 보내기'를 끄면 안 보낸다 (PM, 2026-09-21)
-        if (!Boolean.FALSE.equals(request.getNotify())) {
-            notifyEvent(eventId, false);
-        }
+        // 알림 — 관리자가 고른 쪽(재학생/동문회/전체)에만. '안 보냄' 이면 안 보낸다 (PM 2026-09-21 · 11-29)
+        notifyEvent(eventId, false, notifyTarget);
 
         Map<String, Object> data = new HashMap<>();
         data.put("eventId", eventId);
@@ -269,9 +325,16 @@ public class AdminEventService {
 
         // 존재 확인이 먼저다 — 없는 일정에 잘못된 카테고리를 보냈을 때 400 이 아니라 404 가 나가야 한다.
         // (UPDATE 결과로만 판정하면 카테고리 검증이 앞서 실행돼 순서가 뒤집힌다)
-        if (!adminEventMapper.existsEvent(eventId)) {
-            throw new EventException("해당 일정을 찾을 수 없습니다.", HttpStatus.NOT_FOUND);
+        // 대상 권한도 같이 본다 — 재학생 관리자가 동문회 일정을, 동문회 관리자가 재학생 일정을 고치지 못하게 (레벨 3 은 예외)
+        String currentAudience = requireManageable(eventId);
+        // 대상을 바꾸는 경우 새 대상도 내가 다룰 수 있는 것이어야 한다
+        if (request.getAudience() != null && !request.getAudience().isBlank()) {
+            request.setAudience(resolveAudience(request.getAudience()));
+        } else {
+            request.setAudience(null);
         }
+        String audienceAfter = request.getAudience() != null ? request.getAudience() : currentAudience;
+        String notifyTarget = resolveNotifyTarget(request.getNotifyTarget(), request.getNotify(), false, audienceAfter);
         // 부분 수정이므로 미전송(null)이면 기존 값을 그대로 둔다 — 빈 문자열도 여기서 null 이 되어 손대지 않는다
         request.setCategory(normalizeCategory(request.getCategory()));
 
@@ -285,9 +348,7 @@ public class AdminEventService {
         afterCommit(() -> kakaoCalendarService.onEventUpdated(eventId));
 
         // 수정 알림은 관리자가 켰을 때만 — "(수정)" 을 붙여 보낸다
-        if (Boolean.TRUE.equals(request.getNotify())) {
-            notifyEvent(eventId, true);
-        }
+        notifyEvent(eventId, true, notifyTarget);
 
         Map<String, Object> data = new HashMap<>();
         data.put("eventId", eventId);
@@ -298,7 +359,8 @@ public class AdminEventService {
 
     @Transactional
     public EventResponse deleteEvent(Long eventId) {
-        checkAdminRole(); // 권한만 확인
+        checkAdminRole();
+        requireManageable(eventId);
 
         int deleted = adminEventMapper.deleteEvent(eventId);
         if (deleted == 0) {

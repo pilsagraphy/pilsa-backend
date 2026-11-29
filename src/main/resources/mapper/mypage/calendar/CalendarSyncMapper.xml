@@ -10,6 +10,7 @@
         title,
         category,
         description,
+        audience,
         DATE_FORMAT(start_at, '%Y%m%d')                          AS startDate,
         DATE_FORMAT(DATE_ADD(end_at, INTERVAL 1 DAY), '%Y%m%d')  AS endDateExclusive,
         <!-- 종일 여부. 별도 컬럼 없이 시각으로 판단한다 (시각을 지정한 일정은 종료가 00:00 일 수 없다) -->

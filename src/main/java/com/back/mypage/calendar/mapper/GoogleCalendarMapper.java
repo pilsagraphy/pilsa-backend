@@ -19,4 +19,7 @@ public interface GoogleCalendarMapper {
     int updateLastSyncedAt(@Param("userId") Long userId);
 
     int deleteByUserId(@Param("userId") Long userId);
+
+    /** 재학생/동문회 일정 받기 스위치 (PM 2026-11-29) */
+    void updateScopes(@Param("userId") Long userId, @Param("student") boolean student, @Param("alumni") boolean alumni);
 }

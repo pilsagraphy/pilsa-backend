@@ -12,7 +12,10 @@ public enum NotificationType {
     // 새 일정 등록 — 회원 전원에게 (PM, 2026-09-21)
     EVENT("새 일정이 등록되었습니다."),
     // 주간 인기 글 — 오래 안 들어온 회원에게 자유게시판 인기 글을 모아 보낸다 (PM 2026-10-10, 매주 화요일 10시)
-    TRENDING("이번 주 인기 글을 모아 봤어요");
+    TRENDING("이번 주 인기 글을 모아 봤어요"),
+    // 관리 레벨 3 에게 가는 운영 할 일 — 학기 말 졸업생 신분 변경 · 학기 초 재등록 · 이 주의 문장 소진 (PM 2026-11-29).
+    // target_type 이 갈 화면: members(회원 관리) · quotes(이 주의 문장 관리) · admin(관리자 홈). target_id 는 없다
+    ADMIN_TASK("관리자 할 일이 있어요");
 
     private final String defaultTitle;
 

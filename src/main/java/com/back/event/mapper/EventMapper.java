@@ -9,17 +9,18 @@ import java.util.List;
 @Mapper
 public interface EventMapper {
 
-    // 1. 일정 목록 조회 (회원 달력)
-    List<EventDataResponse> findEventsByPeriod(@Param("from") String from, @Param("to") String to);
+    // 1. 일정 목록 조회 (회원 달력). includeAlumni=false 면 동문회 전용 일정을 뺀다
+    List<EventDataResponse> findEventsByPeriod(@Param("from") String from, @Param("to") String to,
+                                               @Param("includeAlumni") boolean includeAlumni);
 
-    // 2. 캘린더 구독(ICS) 피드용 전체 일정
+    // 2. 캘린더 구독(ICS) 피드용 전체 일정 — 공개 피드라 동문회 전용은 빠진다
     List<EventCalendarRow> findAllForCalendar();
 
     // 3. 단일 일정 ICS 용 — 없거나 삭제된 일정이면 null
-    EventCalendarRow findOneForCalendar(@Param("eventId") Long eventId);
+    EventCalendarRow findOneForCalendar(@Param("eventId") Long eventId, @Param("includeAlumni") boolean includeAlumni);
 
-    // 4. 일정 상세 조회
-    EventDataResponse findEventById(@Param("eventId") Long eventId);
+    // 4. 일정 상세 조회 — includeAlumni=false 면 동문회 전용 일정은 없는 것으로(null)
+    EventDataResponse findEventById(@Param("eventId") Long eventId, @Param("includeAlumni") boolean includeAlumni);
 
     // 5. 일정 카테고리 목록 (is_active=1 만)
     List<EventCategoryResponse> findActiveEventCategories();

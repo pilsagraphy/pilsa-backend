@@ -45,15 +45,19 @@ public class KakaoCalendarService {
     private final KakaoCalendarMapper mapper;
     private final CalendarSyncMapper eventSource; // findEventForSync · findUpcomingEventsForSync 만 쓴다
     private final TokenCipher tokenCipher;
+    private final com.back.mypage.calendar.support.CalendarScopeChoice scopeChoice;
+
+    public static final String PROVIDER = "kakao";
 
     public boolean isConfigured() {
         return kakao.isConfigured();
     }
 
-    public Authorize buildAuthorize(Long userId, String returnTo) {
+    public Authorize buildAuthorize(Long userId, String returnTo, Boolean student, Boolean alumni) {
         if (!kakao.isConfigured()) {
             throw new GoogleIntegrationException("카카오 연동은 아직 준비 중이에요.", HttpStatus.SERVICE_UNAVAILABLE);
         }
+        scopeChoice.remember(PROVIDER, userId, student, alumni);
         String state = stateService.issue(PURPOSE_KAKAO_CALENDAR, userId, returnTo);
         return new Authorize(kakao.buildAuthorizeUrl(state, kakao.calendarRedirectUri(), KakaoOAuthClient.CALENDAR_SCOPE), state);
     }
@@ -75,7 +79,10 @@ public class KakaoCalendarService {
         link.setAccessToken(tokenCipher.encrypt(tokens.accessToken()));
         link.setAccessExpiresAt(LocalDateTime.now().plusSeconds(Math.max(60, tokens.expiresIn() - 60)));
         link.setRefreshToken(tokenCipher.encrypt(tokens.refreshToken()));
+        boolean newlyLinked = mapper.findByUserId(userId) == null;
         mapper.upsertLink(link);
+        boolean[] scopes = scopeChoice.decide(PROVIDER, mapper.findByUserId(userId), newlyLinked);
+        if (scopes != null) mapper.updateScopes(userId, scopes[0], scopes[1]);
         log.info("톡캘린더 연동 완료 - userId={}", userId);
         return userId;
     }
@@ -84,6 +91,8 @@ public class KakaoCalendarService {
         KakaoCalendarLink link = mapper.findByUserId(userId);
         return Map.of(
                 "linked", link != null,
+                "syncStudent", link != null && link.studentOn(),
+                "syncAlumni", link != null && link.alumniOn(),
                 "kakaoName", link == null || link.getKakaoName() == null ? "" : link.getKakaoName(),
                 "lastSyncedAt", link == null || link.getLastSyncedAt() == null ? "" : link.getLastSyncedAt().format(FORMATTER),
                 "failedCount", link == null ? 0 : mapper.countExhausted(userId, MAX_RETRY),
@@ -115,7 +124,9 @@ public class KakaoCalendarService {
     public void syncAllForUser(Long userId) {
         KakaoCalendarLink link = mapper.findByUserId(userId);
         if (link == null) return;
-        List<EventCalendarRow> events = eventSource.findUpcomingEventsForSync();
+        List<EventCalendarRow> events = eventSource.findUpcomingEventsForSync().stream()
+                .filter(event -> link.wants(event.getAudience()))
+                .toList();
         log.info("톡캘린더 초기 동기화 - userId={}, 일정={}건", userId, events.size());
         for (EventCalendarRow event : events) syncIfAbsent(link, event);
         mapper.updateLastSyncedAt(userId);
@@ -125,7 +136,10 @@ public class KakaoCalendarService {
     public void onEventCreated(Long eventId) {
         EventCalendarRow event = eventSource.findEventForSync(eventId);
         if (event == null) return;
-        List<KakaoCalendarLink> targets = mapper.findAllLinked();
+        // 받기로 한 쪽(재학생/동문회) 일정만 — 동문회 전용은 동문회 스위치를 켠 동문회 회원·관리자에게만
+        List<KakaoCalendarLink> targets = mapper.findAllLinked().stream()
+                .filter(link -> link.wants(event.getAudience()))
+                .toList();
         if (targets.isEmpty()) return;
         log.info("톡캘린더 등록 팬아웃 - eventId={}, 대상={}명", eventId, targets.size());
         for (KakaoCalendarLink link : targets) syncIfAbsent(link, event);
@@ -138,7 +152,15 @@ public class KakaoCalendarService {
         List<KakaoCalendarLink> targets = mapper.findAllLinked();
         if (targets.isEmpty()) return;
         log.info("톡캘린더 수정 팬아웃 - eventId={}, 대상={}명", eventId, targets.size());
-        for (KakaoCalendarLink link : targets) syncOne(link, event, mapper.findMapping(link.getUserId(), eventId));
+        for (KakaoCalendarLink link : targets) {
+            UserCalendarEvent mapping = mapper.findMapping(link.getUserId(), eventId);
+            if (link.wants(event.getAudience())) {
+                syncOne(link, event, mapping);
+            } else if (!link.canSee(event.getAudience()) && mapping != null
+                    && !UserCalendarEvent.DELETED.equals(mapping.getSyncStatus())) {
+                removeFromCalendar(link, mapping); // 대상을 동문회 전용으로 바꿨다 — 못 보는 사람 캘린더에서는 뺀다
+            }
+        }
     }
 
     @Async
@@ -170,8 +192,12 @@ public class KakaoCalendarService {
                 continue;
             }
             EventCalendarRow event = eventSource.findEventForSync(mapping.getEventId());
-            if (event == null) {
+            if (event == null || !link.canSee(event.getAudience())) {
                 removeFromCalendar(link, mapping);
+                continue;
+            }
+            if (!link.wants(event.getAudience())) {
+                if (mapping.getGoogleEventId() == null) mapper.markDeleted(mapping.getUserId(), mapping.getEventId());
                 continue;
             }
             if (syncOne(link, event, mapping)) recovered++;
@@ -199,6 +225,33 @@ public class KakaoCalendarService {
                 removed++;
             } catch (Exception e) {
                 log.warn("톡캘린더 해제 중 일정 삭제 실패 - userId={}, eventId={}, {}", link.getUserId(), mapping.getEventId(), e.getMessage());
+            }
+        }
+        return removed;
+    }
+
+    /** 받기 스위치를 새로 켠 쪽의 일정 채우기 — 예전 스위치로는 안 받던 일정만 (구글과 같은 규칙) */
+    @Async
+    public void syncAddedScopes(Long userId, boolean oldStudent, boolean oldAlumni) {
+        KakaoCalendarLink link = mapper.findByUserId(userId);
+        if (link == null) return;
+        List<EventCalendarRow> added = eventSource.findUpcomingEventsForSync().stream()
+                .filter(event -> link.wants(event.getAudience()) && !link.wants(event.getAudience(), oldStudent, oldAlumni))
+                .toList();
+        log.info("톡캘린더 받기 스위치 추가분 - userId={}, 일정={}건", userId, added.size());
+        for (EventCalendarRow event : added) syncIfAbsent(link, event);
+        mapper.updateLastSyncedAt(userId);
+    }
+
+    /** 받기 스위치를 끈 쪽의 일정 지우기 — 새 스위치로는 안 받는데 예전에는 받던 것만. 지운 건수 */
+    public int removeDroppedScopes(KakaoCalendarLink link, boolean oldStudent, boolean oldAlumni) {
+        int removed = 0;
+        for (UserCalendarEvent mapping : mapper.findMappingsByUser(link.getUserId())) {
+            EventCalendarRow event = eventSource.findEventForSync(mapping.getEventId());
+            if (event == null) continue;
+            if (!link.wants(event.getAudience()) && link.wants(event.getAudience(), oldStudent, oldAlumni)) {
+                removeFromCalendar(link, mapping);
+                removed++;
             }
         }
         return removed;

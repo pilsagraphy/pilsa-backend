@@ -51,15 +51,19 @@ public class NaverCalendarService {
     private final CalendarSyncMapper eventSource; // 초기 넣기 범위를 구글·카카오와 같게(최근 30일 안에 끝난 일정 + 앞으로)
     private final EventService eventService;
     private final TokenCipher tokenCipher;
+    private final com.back.mypage.calendar.support.CalendarScopeChoice scopeChoice;
+
+    public static final String PROVIDER = "naver";
 
     public boolean isConfigured() {
         return naver.isConfigured();
     }
 
-    public Authorize buildAuthorize(Long userId, String returnTo) {
+    public Authorize buildAuthorize(Long userId, String returnTo, Boolean student, Boolean alumni) {
         if (!naver.isConfigured()) {
             throw new GoogleIntegrationException("네이버 연동은 아직 준비 중이에요.", HttpStatus.SERVICE_UNAVAILABLE);
         }
+        scopeChoice.remember(PROVIDER, userId, student, alumni);
         String state = stateService.issue(PURPOSE_NAVER_CALENDAR, userId, returnTo);
         return new Authorize(naver.buildAuthorizeUrl(state, naver.calendarRedirectUri()), state);
     }
@@ -79,7 +83,10 @@ public class NaverCalendarService {
         link.setAccessToken(tokenCipher.encrypt(tokens.accessToken()));
         link.setAccessExpiresAt(LocalDateTime.now().plusSeconds(Math.max(60, tokens.expiresIn() - 60)));
         link.setRefreshToken(tokenCipher.encrypt(tokens.refreshToken()));
+        boolean newlyLinked = mapper.findByUserId(userId) == null;
         mapper.upsertLink(link);
+        boolean[] scopes = scopeChoice.decide(PROVIDER, mapper.findByUserId(userId), newlyLinked);
+        if (scopes != null) mapper.updateScopes(userId, scopes[0], scopes[1]);
         log.info("네이버 캘린더 연동 완료 - userId={}", userId);
         return userId;
     }
@@ -88,6 +95,8 @@ public class NaverCalendarService {
         NaverCalendarLink link = mapper.findByUserId(userId);
         return Map.of(
                 "linked", link != null,
+                "syncStudent", link != null && link.studentOn(),
+                "syncAlumni", link != null && link.alumniOn(),
                 "naverEmail", link == null || link.getNaverEmail() == null ? "" : link.getNaverEmail(),
                 "lastSentAt", link == null || link.getLastSentAt() == null ? "" : link.getLastSentAt().format(FORMATTER),
                 "sentCount", link == null ? 0 : link.getSentCount(),
@@ -114,30 +123,57 @@ public class NaverCalendarService {
     public void pushUpcomingForUser(Long userId) {
         NaverCalendarLink link = mapper.findByUserId(userId);
         if (link == null) return;
-        List<EventCalendarRow> upcoming = eventSource.findUpcomingEventsForSync();
+        List<EventCalendarRow> upcoming = eventSource.findUpcomingEventsForSync().stream()
+                .filter(event -> link.wants(event.getAudience()))
+                .toList();
+        pushAll(link, upcoming, "초기 넣기");
+    }
+
+    /**
+     * 받기 스위치를 새로 켠 쪽의 일정 넣기 — 예전 스위치로는 안 받던 일정만.
+     * 네이버는 넣은 일정을 기록하지 않으므로(넣기만 되는 API) 차이만 골라야 같은 일정이 두 번 들어가지 않는다.
+     */
+    @Async
+    public void pushAddedScopes(Long userId, boolean oldStudent, boolean oldAlumni) {
+        NaverCalendarLink link = mapper.findByUserId(userId);
+        if (link == null) return;
+        List<EventCalendarRow> added = eventSource.findUpcomingEventsForSync().stream()
+                .filter(event -> link.wants(event.getAudience()) && !link.wants(event.getAudience(), oldStudent, oldAlumni))
+                .toList();
+        pushAll(link, added, "받기 스위치 추가분");
+    }
+
+    private void pushAll(NaverCalendarLink link, List<EventCalendarRow> upcoming, String what) {
+        Long userId = link.getUserId();
+        if (upcoming.isEmpty()) return;
         int sent = 0;
         String accessToken = accessTokenFor(link);
         if (accessToken == null) return;
         for (EventCalendarRow row : upcoming) {
             try {
-                naver.createSchedule(accessToken, eventService.buildEventFeed(row.getEventId()));
+                naver.createSchedule(accessToken, eventService.buildEventFeedForSync(row.getEventId()));
                 sent++;
             } catch (Exception e) {
                 log.warn("네이버 캘린더 초기 넣기 실패 - userId={}, eventId={}, {}", userId, row.getEventId(), e.getMessage());
             }
         }
         if (sent > 0) mapper.bumpSent(userId, sent);
-        log.info("네이버 캘린더 초기 넣기 - userId={}, 대상 {}건 중 {}건", userId, upcoming.size(), sent);
+        log.info("네이버 캘린더 {} - userId={}, 대상 {}건 중 {}건", what, userId, upcoming.size(), sent);
     }
 
     /** 관리자가 새 일정을 등록했을 때 — 연동한 모든 회원의 네이버 캘린더에 넣는다 (수정·삭제는 반영 불가) */
     @Async
     public void onEventCreated(Long eventId) {
-        List<NaverCalendarLink> links = mapper.findAllLinked();
+        EventCalendarRow event = eventSource.findEventForSync(eventId);
+        if (event == null) return;
+        // 받기로 한 쪽(재학생/동문회) 일정만 — 동문회 전용은 동문회 스위치를 켠 동문회 회원·관리자에게만
+        List<NaverCalendarLink> links = mapper.findAllLinked().stream()
+                .filter(link -> link.wants(event.getAudience()))
+                .toList();
         if (links.isEmpty()) return;
         String ical;
         try {
-            ical = eventService.buildEventFeed(eventId);
+            ical = eventService.buildEventFeedForSync(eventId);
         } catch (Exception e) {
             log.warn("네이버 캘린더 팬아웃 - 일정 {} 을 읽지 못함: {}", eventId, e.getMessage());
             return;

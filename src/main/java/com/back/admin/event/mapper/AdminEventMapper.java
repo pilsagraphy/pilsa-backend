@@ -26,8 +26,9 @@ public interface AdminEventMapper {
     //    존재 확인이 아니라 이름을 되돌려주는 이유는 콜레이션이 대소문자를 무시하기 때문 ("mt" → "MT")
     String findActiveCategoryName(@Param("name") String name);
 
-    // 5. 일정 존재 확인 (수정 시 404 를 카테고리 400 보다 먼저 판정하기 위함)
-    boolean existsEvent(@Param("eventId") Long eventId);
+    // 5. 일정 대상 (STUDENT/ALUMNI/MEMBER) — 없거나 지운 일정이면 null.
+    //    존재 확인을 겸한다 (수정 시 404 를 카테고리 400 보다 먼저, 그다음 대상 권한 403)
+    String findAudience(@Param("eventId") Long eventId);
 
     // 6. 일정 이미지 등록 — image_id 를 row 에 채워 돌려준다
     void insertImage(@Param("row") EventImageRow row, @Param("sortOrder") int sortOrder);

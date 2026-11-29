@@ -7,6 +7,7 @@
             title,
             category,
             description,
+            audience,
             start_at,
             end_at,
             user_id,
@@ -16,6 +17,7 @@
                      #{request.title},
                      #{request.category},
                      #{request.description},
+                     #{request.audience},
                      <!-- 시각이 오면 붙이고, 없으면 00:00:00 (종일). 서비스가 'HH:mm' 을 검증해 넘긴다 -->
                      CONCAT(#{request.startDate}, ' ', COALESCE(#{request.startTime}, '00:00'), ':00'),
                      CONCAT(#{request.endDate},   ' ', COALESCE(#{request.endTime},   '00:00'), ':00'),
@@ -31,6 +33,7 @@
             <if test="request.title != null">title = #{request.title},</if>
             <if test="request.category != null">category = #{request.category},</if>
             <if test="request.description != null">description = #{request.description},</if>
+            <if test="request.audience != null">audience = #{request.audience},</if>
             <if test="request.startDate != null">
                 start_at = CONCAT(#{request.startDate}, ' ', COALESCE(#{request.startTime}, '00:00'), ':00'),
             </if>
@@ -57,12 +60,10 @@
         WHERE name = #{name} AND is_active = 1
     </select>
 
-    <!-- 수정 시 존재 확인. 카테고리 400 보다 404 가 먼저 나가야 하므로 UPDATE 앞에서 판정한다 -->
-    <select id="existsEvent" resultType="boolean">
-        SELECT EXISTS (
-            SELECT 1 FROM events
-            WHERE event_id = #{eventId} AND state = 'normal'
-        )
+    <!-- 일정 대상 (STUDENT/ALUMNI/MEMBER). 없거나 지운 일정이면 null — 수정·삭제·이미지 권한 판정용 -->
+    <select id="findAudience" resultType="string">
+        SELECT audience FROM events
+        WHERE event_id = #{eventId} AND state = 'normal'
     </select>
 
     <!-- ───── 일정 이미지(첨부) ───── -->

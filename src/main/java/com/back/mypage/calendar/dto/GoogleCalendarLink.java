@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
  */
 @Getter
 @Setter
-public class GoogleCalendarLink {
+public class GoogleCalendarLink extends CalendarLinkScope {
     private Long userId;
     private String googleEmail;
 

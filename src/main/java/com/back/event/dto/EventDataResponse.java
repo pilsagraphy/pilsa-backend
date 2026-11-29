@@ -11,6 +11,9 @@ public class EventDataResponse {
     private String title;
     private String category;
     private String description;
+
+    // 대상 — STUDENT(재학생) / ALUMNI(동문회 전용) / MEMBER(전체). 메인 달력의 '재학생 일정도 보기' 거르기와 대상 표시에 쓴다
+    private String audience;
     private String startDate;
     private String endDate;
 
