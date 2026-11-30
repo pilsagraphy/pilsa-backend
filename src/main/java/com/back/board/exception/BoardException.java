@@ -9,4 +9,8 @@ public class BoardException extends BaseException {
     public BoardException(String message, HttpStatus status) {
         super(message, status);
     }
+
+    public BoardException(String message, HttpStatus status, java.util.Map<String, Object> details) {
+        super(message, status, details);
+    }
 }

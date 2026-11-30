@@ -55,7 +55,10 @@ public class GoogleCalendarSyncService {
             return;
         }
 
-        List<GoogleCalendarLink> targets = calendarMapper.findAllLinked();
+        // 받기로 한 쪽(재학생/동문회) 일정만 넣는다 — 동문회 전용 일정은 동문회 스위치를 켠 동문회 회원·관리자에게만
+        List<GoogleCalendarLink> targets = calendarMapper.findAllLinked().stream()
+                .filter(link -> link.wants(event.getAudience()))
+                .toList();
         log.info("일정 등록 팬아웃 시작 - eventId={}, 대상={}명", eventId, targets.size());
 
         for (GoogleCalendarLink link : targets) {
@@ -79,8 +82,16 @@ public class GoogleCalendarSyncService {
         log.info("일정 수정 팬아웃 시작 - eventId={}, 대상={}명", eventId, targets.size());
 
         for (GoogleCalendarLink link : targets) {
-            // 수정은 이미 반영된 사용자도 다시 밀어야 하므로 SYNCED 를 걸러내지 않는다
-            syncOne(link, event, syncMapper.findMapping(link.getUserId(), eventId));
+            UserCalendarEvent mapping = syncMapper.findMapping(link.getUserId(), eventId);
+            if (link.wants(event.getAudience())) {
+                // 수정은 이미 반영된 사용자도 다시 밀어야 하므로 SYNCED 를 걸러내지 않는다
+                syncOne(link, event, mapping);
+            } else if (!link.canSee(event.getAudience()) && mapping != null
+                    && !UserCalendarEvent.DELETED.equals(mapping.getSyncStatus())) {
+                // 대상을 동문회 전용으로 바꿨다 — 이제 못 보는 사람 캘린더에서는 뺀다
+                removeFromCalendar(link, mapping);
+            }
+            // 볼 수는 있지만 받지 않기로 한 쪽이면 손대지 않는다 (스위치를 끌 때 지울지는 회원이 정했다)
         }
     }
 
@@ -122,7 +133,9 @@ public class GoogleCalendarSyncService {
             return;
         }
 
-        List<EventCalendarRow> events = syncMapper.findUpcomingEventsForSync();
+        List<EventCalendarRow> events = syncMapper.findUpcomingEventsForSync().stream()
+                .filter(event -> link.wants(event.getAudience()))
+                .toList();
         log.info("초기 동기화 시작 - userId={}, 일정={}건", userId, events.size());
 
         for (EventCalendarRow event : events) {
@@ -159,9 +172,16 @@ public class GoogleCalendarSyncService {
             }
 
             EventCalendarRow event = syncMapper.findEventForSync(mapping.getEventId());
-            if (event == null) {
-                // 일정이 삭제됐다(state != normal). 넣어둔 게 있으면 캘린더에서도 지운다
+            if (event == null || !link.canSee(event.getAudience())) {
+                // 일정이 삭제됐거나(state != normal) 이제 못 보는 일정이다. 넣어둔 게 있으면 캘린더에서도 지운다
                 removeFromCalendar(link, mapping);
+                continue;
+            }
+            if (!link.wants(event.getAudience())) {
+                // 받지 않기로 한 쪽 일정 — 아직 안 들어갔으면 더 시도하지 않는다, 들어간 것은 그대로 둔다
+                if (mapping.getGoogleEventId() == null) {
+                    syncMapper.markDeleted(mapping.getUserId(), mapping.getEventId());
+                }
                 continue;
             }
 
@@ -208,6 +228,64 @@ public class GoogleCalendarSyncService {
             } catch (Exception e) {
                 log.warn("연동 해제 중 일정 삭제 실패 - userId={}, eventId={}, {}",
                         link.getUserId(), mapping.getEventId(), e.getMessage());
+            }
+        }
+        return removed;
+    }
+
+    /**
+     * 받기 스위치를 새로 켠 쪽의 일정을 채운다 — 예전 스위치로는 안 받던 일정만 (초기 동기화와 같은 범위).
+     * 이미 들어간 일정은 syncIfAbsent 가 걸러 중복으로 쌓이지 않는다.
+     */
+    @Async
+    public void syncAddedScopes(Long userId, boolean oldStudent, boolean oldAlumni) {
+        GoogleCalendarLink link = calendarMapper.findByUserId(userId);
+        if (link == null) {
+            return;
+        }
+        List<EventCalendarRow> added = syncMapper.findUpcomingEventsForSync().stream()
+                .filter(event -> link.wants(event.getAudience()) && !link.wants(event.getAudience(), oldStudent, oldAlumni))
+                .toList();
+        log.info("받기 스위치 추가분 동기화 - userId={}, 일정={}건", userId, added.size());
+        for (EventCalendarRow event : added) {
+            syncIfAbsent(link, event);
+        }
+        calendarMapper.updateLastSyncedAt(userId);
+    }
+
+    /**
+     * 받기 스위치를 끈 쪽의 일정을 캘린더에서 지운다 — 새 스위치로는 안 받는데 예전에는 받던 일정만.
+     * (전체 일정은 다른 쪽 스위치가 켜져 있으면 그대로 남는다.) 응답에 건수를 실어야 해서 동기로 돈다.
+     *
+     * @param link 스위치를 바꾼 뒤의 연동 (새 스위치 값)
+     * @return 지운 건수
+     */
+    public int removeDroppedScopes(GoogleCalendarLink link, boolean oldStudent, boolean oldAlumni) {
+        int removed = 0;
+        for (UserCalendarEvent mapping : syncMapper.findMappingsByUser(link.getUserId())) {
+            EventCalendarRow event = syncMapper.findEventForSync(mapping.getEventId());
+            if (event == null) {
+                continue; // 지운 일정은 삭제 팬아웃이 처리한다
+            }
+            if (!link.wants(event.getAudience()) && link.wants(event.getAudience(), oldStudent, oldAlumni)) {
+                removeFromCalendar(link, mapping);
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    /**
+     * 이제 볼 수 없는 일정을 캘린더에서 뺀다 — 회원 구분이 동문회 → 재학생으로 바뀐 경우(동문회 전용 일정).
+     * 신분을 users 에서 다시 읽은 link 를 받는다. 지운 건수
+     */
+    public int removeInvisible(GoogleCalendarLink link) {
+        int removed = 0;
+        for (UserCalendarEvent mapping : syncMapper.findMappingsByUser(link.getUserId())) {
+            EventCalendarRow event = syncMapper.findEventForSync(mapping.getEventId());
+            if (event != null && !link.canSee(event.getAudience())) {
+                removeFromCalendar(link, mapping);
+                removed++;
             }
         }
         return removed;

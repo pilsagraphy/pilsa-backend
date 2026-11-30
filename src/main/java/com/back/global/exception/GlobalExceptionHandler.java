@@ -43,6 +43,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BaseException.class)
     public ResponseEntity<Map<String, Object>> handleBaseException(BaseException e) {
         log.debug("BaseException handled: {}", e.getMessage());
+        if (e.getDetails() != null && !e.getDetails().isEmpty()) {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("message", e.getMessage());
+            body.putAll(e.getDetails());
+            return ResponseEntity.status(e.getStatus()).body(body);
+        }
         return ResponseEntity.status(e.getStatus()).body(Map.of("message", e.getMessage()));
     }
 

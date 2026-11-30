@@ -15,4 +15,5 @@ public class EventImageRow {
     private long fileSize;
     private String state;      // normal / deleted
     private String eventState; // 소속 일정의 state — 삭제된 일정의 이미지는 내려주지 않는다
+    private String eventAudience; // 소속 일정의 대상 — 동문회 전용이면 볼 수 있는 사람에게만 내려준다
 }

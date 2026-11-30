@@ -14,6 +14,7 @@ public class BoardSummaryResponse {
     private Long boardId;
     private String boardName;         // 한글 게시판명 (화면에 그대로 노출) — 응답 필드 boardName 컨벤션
     private Integer displayOrder;
+    private String readScope;         // MEMBER / STUDENT / ALUMNI — 글쓰기 화면이 '중요 글' 알림 대상(재학생/동문회)을 고를 때 쓴다
     private Boolean canWrite;         // 현재 사용자가 글을 쓸 수 있는가 → 작성 버튼 노출 판단
     private Boolean allowComment;
     private Boolean allowAttachment;

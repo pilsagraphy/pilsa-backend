@@ -38,6 +38,10 @@ public class EventController {
                       "data": [ { "eventId": 1, "title": "가을 MT", "category": "정기모임",
                                   "description": "일시/장소/준비물 ...", "startDate": "2026-10-20", "endDate": "2026-10-21" } ] }
                     ```
+                    `audience` — STUDENT(재학생 일정) · ALUMNI(동문회 전용) · MEMBER(전체) (PM 2026-11-29).
+                    동문회 전용은 **로그인한 동문회 회원·관리자에게만** 내려간다 (재학생·비로그인 응답에는 아예 없다 — 토큰을 실어 부를 것).
+                    동문회 회원 메인 달력은 ALUMNI·MEMBER 가 기본이고 STUDENT 는 '재학생 일정도 보기' 로 거른다(프론트).
+
                     일정 카드 클릭 시 펼치는 상세는 이 목록이 이미 주는 값으로 그리면 됩니다(추가 호출 불필요).
                     `GET /api/event/{eventId}`는 직접 링크·새로고침처럼 단건만 필요한 경우에 씁니다.""")
     @GetMapping("/api/event")

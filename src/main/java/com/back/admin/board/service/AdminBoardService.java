@@ -32,9 +32,11 @@ public class AdminBoardService {
     // 게시판 열람 대상은 반드시 로그인 회원 이상이다 — 전체 공개(ALL)는 선택지에서 제외한다
     private static final Set<String> ALLOWED_READ_SCOPES =
             Set.of(BoardPolicy.SCOPE_MEMBER, BoardPolicy.SCOPE_STUDENT, BoardPolicy.SCOPE_ALUMNI);
-    // 공지사항은 지울 수 없다. id 와 이름 둘 다로 막는다 — 어느 하나가 바뀌어도 남는 쪽이 지킨다
+    // 공지게시판은 지울 수 없다. id 와 이름 둘 다로 막는다 — 어느 하나가 바뀌어도 남는 쪽이 지킨다.
+    // 재학생/동문회 공지게시판으로 나뉜 뒤로는(PM 2026-11-29) 회원용 이름(member_name)이 '공지게시판' 인 것도 막는다
     private static final Long NOTICE_BOARD_ID = 1L;
-    private static final String NOTICE_BOARD_NAME = "공지사항";
+    private static final Set<String> NOTICE_BOARD_NAMES = Set.of("공지사항", "공지게시판");
+    private static final int MEMBER_NAME_MAX = 50;
     private static final int MIN_WRITE_LEVEL = 0;
     private static final int MAX_WRITE_LEVEL = 3;
 
@@ -66,6 +68,7 @@ public class AdminBoardService {
 
         BoardPolicy board = new BoardPolicy();
         board.setName(name);
+        board.setMemberName(normalizeMemberName(request.getMemberName()));
         // 기본값: 로그인 회원 열람 / 일반회원 작성 / 댓글·첨부 사용 / 카테고리 미사용
         board.setReadScope(request.getReadScope() != null ? request.getReadScope() : BoardPolicy.SCOPE_MEMBER);
         board.setWriteLevel(request.getWriteLevel() != null ? request.getWriteLevel() : 0);
@@ -113,6 +116,11 @@ public class AdminBoardService {
 
         BoardPolicy patch = new BoardPolicy();
         patch.setName(request.getName());
+        // 회원용 이름: 안 보내면(null) 그대로, 빈 문자열이면 지운다(= name 그대로 보이게)
+        if (request.getMemberName() != null) {
+            String memberName = normalizeMemberName(request.getMemberName());
+            patch.setMemberName(memberName == null ? "" : memberName);
+        }
         patch.setReadScope(request.getReadScope());
         patch.setWriteLevel(request.getWriteLevel());
         patch.setDisplayOrder(request.getDisplayOrder());
@@ -141,7 +149,8 @@ public class AdminBoardService {
             throw new BoardException("존재하지 않는 게시판입니다.", HttpStatus.NOT_FOUND);
         }
         // 공지사항은 절대 지우지 않는다 (PM) — 메인 화면과 관리자 홈이 이 게시판을 전제로 그려진다
-        if (NOTICE_BOARD_ID.equals(boardId) || NOTICE_BOARD_NAME.equals(target.getName())) {
+        if (NOTICE_BOARD_ID.equals(boardId) || NOTICE_BOARD_NAMES.contains(target.getName())
+                || NOTICE_BOARD_NAMES.contains(target.getMemberName())) {
             throw new BoardException("공지사항 게시판은 삭제할 수 없습니다.", HttpStatus.BAD_REQUEST);
         }
         // 글이 남아 있으면 삭제 금지 (글을 먼저 정리하게 유도 — 고아 게시글 방지)
@@ -192,6 +201,7 @@ public class AdminBoardService {
         AdminBoardResponse response = new AdminBoardResponse();
         response.setBoardId(policy.getBoardId());
         response.setBoardName(policy.getName());
+        response.setMemberName(policy.getMemberName() == null || policy.getMemberName().isBlank() ? null : policy.getMemberName());
         response.setPostCount(postCount);
         response.setReadScope(policy.getReadScope());
         response.setWriteLevel(policy.getWriteLevel());
@@ -203,5 +213,17 @@ public class AdminBoardService {
         response.setAllowAnonymous(policy.getAllowAnonymous());
         response.setAllowPrivateComment(policy.getAllowPrivateComment());
         return response;
+    }
+
+    /** 회원용 이름 정리 — 앞뒤 공백 제거, 비면 null, 50자 제한 */
+    private static String normalizeMemberName(String memberName) {
+        if (memberName == null || memberName.isBlank()) {
+            return null;
+        }
+        String trimmed = memberName.trim();
+        if (trimmed.length() > MEMBER_NAME_MAX) {
+            throw new BoardException("회원에게 보이는 이름은 " + MEMBER_NAME_MAX + "자까지예요.", HttpStatus.BAD_REQUEST);
+        }
+        return trimmed;
     }
 }

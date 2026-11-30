@@ -53,6 +53,9 @@ public class GoogleCalendarController {
                     마이페이지의 [내 구글 캘린더에 자동 등록] 토글, 또는 캘린더 페이지의 [내 캘린더에 구독]이 호출한다.
                     받은 URL 로 이동시키면 구글 동의 후 `{프론트}{returnTo}?calendar=linked` 로 돌아온다.
 
+                    - `student` · `alumni` (선택): 어떤 일정을 받을지. 동문회 회원·관리자는 둘 중 고르고(둘 다 가능),
+                      재학생은 재학생 일정뿐이다. 비우면 신분 기본값(재학생=재학생 일정, 동문회=동문회 일정만).
+                      연동한 뒤에는 `PUT /api/user/mypage/calendar/google/scopes` 로 켜고 끈다.
                     - `returnTo` (선택): 돌아갈 프론트 경로. 같은 사이트 안 경로(`/...`)만 받고 그 외는 무시한다.
                       생략하면 `/mypage`. 캘린더 페이지는 `/calendar` 를 넘겨 그 자리에서 이어서 안내한다.
 
@@ -66,9 +69,13 @@ public class GoogleCalendarController {
     public ResponseEntity<Map<String, String>> authorize(
             @Parameter(description = "동의 후 돌아갈 프론트 경로 (같은 사이트 안 경로만)", example = "/calendar")
             @RequestParam(value = "returnTo", required = false) String returnTo,
+            @Parameter(description = "재학생 일정 받기 (연동할 때 고른 값)", example = "true")
+            @RequestParam(value = "student", required = false) Boolean student,
+            @Parameter(description = "동문회 일정 받기 (동문회 회원·관리자만)", example = "true")
+            @RequestParam(value = "alumni", required = false) Boolean alumni,
             HttpServletResponse response) {
         GoogleCalendarService.Authorize authorize =
-                calendarService.buildAuthorize(AuthUtils.currentUserId(), sanitizeReturnTo(returnTo));
+                calendarService.buildAuthorize(AuthUtils.currentUserId(), sanitizeReturnTo(returnTo), student, alumni);
         stateCookie.bindState(response, authorize.state());
         return ResponseEntity.ok(Map.of("authorizeUrl", authorize.url()));
     }

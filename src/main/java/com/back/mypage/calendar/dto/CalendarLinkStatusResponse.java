@@ -17,8 +17,11 @@ public class CalendarLinkStatusResponse {
     private String lastSyncedAt;
     private int syncedCount;
     private int failedCount;
+    // 받기 스위치 — 재학생 일정 / 동문회 일정 (연동 안 했으면 null)
+    private Boolean syncStudent;
+    private Boolean syncAlumni;
 
     public static CalendarLinkStatusResponse notLinked() {
-        return new CalendarLinkStatusResponse(false, null, null, 0, 0);
+        return new CalendarLinkStatusResponse(false, null, null, 0, 0, null, null);
     }
 }

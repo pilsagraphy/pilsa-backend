@@ -43,14 +43,22 @@ public class BoardPolicyService {
         boolean anonymous = !AuthUtils.isLoggedIn();
 
         List<BoardSummaryResponse> result = new ArrayList<>();
+        java.util.Set<String> anonymousNames = new java.util.HashSet<>();
         for (BoardPolicy policy : boardMapper.findBoardPolicies()) {
             if (!anonymous && !policy.canRead(memberType, adminLevel)) {
                 continue;
             }
+            // 이름: 관리자는 정본(재학생/동문회 공지게시판), 회원·비로그인은 회원용(공지게시판).
+            // 비로그인은 같은 이름이 둘이면 하나만 — 누르면 로그인 뒤 각자 신분 쪽으로 간다(requireReadable 의 redirectBoardId)
+            String boardName = anonymous ? policy.memberFacingName() : policy.displayNameFor(adminLevel);
+            if (anonymous && !anonymousNames.add(boardName)) {
+                continue;
+            }
             BoardSummaryResponse summary = new BoardSummaryResponse();
             summary.setBoardId(policy.getBoardId());
-            summary.setBoardName(policy.getName());
+            summary.setBoardName(boardName);
             summary.setDisplayOrder(policy.getDisplayOrder());
+            summary.setReadScope(policy.getReadScope());
             // 비로그인은 글쓰기 버튼이 뜨면 안 된다 (canWrite 판정 자체가 로그인 전제라 명시적으로 false)
             summary.setCanWrite(!anonymous && policy.canWrite(memberType, adminLevel));
             summary.setAllowComment(policy.getAllowComment());
@@ -75,10 +83,31 @@ public class BoardPolicyService {
     // 열람 권한 확인 후 정책 반환
     public BoardPolicy requireReadable(Long boardId) {
         BoardPolicy policy = get(boardId);
-        if (!policy.canRead(AuthUtils.memberType(), AuthUtils.adminLevel())) {
-            throw new BoardException("이 게시판을 열람할 권한이 없습니다.", HttpStatus.FORBIDDEN);
+        String memberType = AuthUtils.memberType();
+        int adminLevel = AuthUtils.adminLevel();
+        if (!policy.canRead(memberType, adminLevel)) {
+            // 같은 이름으로 보이는 내 쪽 게시판이 있으면 알려 준다 — 비로그인 때 '공지게시판'(재학생 쪽)을 누르고
+            // 동문회 회원으로 로그인해 돌아온 경우, 프론트가 이 번호로 바로 옮겨 준다 (PM 2026-11-29)
+            Long twin = findReadableTwin(policy, memberType, adminLevel);
+            throw new BoardException("이 게시판을 열람할 권한이 없습니다.", HttpStatus.FORBIDDEN,
+                    twin == null ? null : java.util.Map.of("redirectBoardId", twin));
         }
         return policy;
+    }
+
+    /** 회원용 이름이 같고 내가 읽을 수 있는 다른 게시판 (재학생 공지게시판 ↔ 동문회 공지게시판). 없으면 null */
+    private Long findReadableTwin(BoardPolicy target, String memberType, int adminLevel) {
+        if (memberType == null) {
+            return null;
+        }
+        for (BoardPolicy other : boardMapper.findBoardPolicies()) {
+            if (!other.getBoardId().equals(target.getBoardId())
+                    && other.memberFacingName().equals(target.memberFacingName())
+                    && other.canRead(memberType, adminLevel)) {
+                return other.getBoardId();
+            }
+        }
+        return null;
     }
 
     // 작성 권한 확인 후 정책 반환

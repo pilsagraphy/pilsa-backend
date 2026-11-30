@@ -20,6 +20,7 @@ public class EventCalendarRow {
     private String title;
     private String category;
     private String description;
+    private String audience;   // STUDENT / ALUMNI / MEMBER — 연동 캘린더에 누구에게 넣을지 판정 (EventAudience)
     private String startDate;
     private String endDateExclusive;
     private Boolean allDay;

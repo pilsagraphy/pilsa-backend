@@ -50,6 +50,7 @@ com.back
 │   ├── org         # 조직도 편집 (기수·사진·학기 명단 통째 교체) — 운영 관리
 │   ├── guestbook   # 방명록 관리 (글 숨김/복원, 스티커) — 운영 관리
 │   ├── quote       # 이 주의 문장 — 공개 랜덤(/api/quotes/current)도 예외적으로 여기 소속(PM 허용)
+│   ├── reminder    # 관리 레벨 3 할 일 알림 배치(ADMIN_TASK) — 학기 말 졸업생 신분 변경 · 학기 초 재등록 · 이 주의 문장 소진
 │   ├── sanction    # 제재 현황/해제 + 주의→경고→정지 에스컬레이션 + 신고 처리(ReportAdminService, select-*)
 │   │                 BulkResultResponse(부분 성공 응답)도 여기 소속
 │   └── user        # 회원 관리 (users)
@@ -73,6 +74,18 @@ com.back
   **전체 공개(ALL)는 없다** — 게시판은 최소 로그인 회원이어야 열람 가능하며, 비로그인 공개는 게시판이 아닌 공개 리소스만.
   판정 로직은 `BoardPolicy.canRead/canWrite`, 진입점은 `BoardPolicyService.requireReadable/requireWritable`.
 - **인증 코드 중복 금지**: 현재 사용자 id·관리자 여부·관리레벨은 전부 `AuthUtils`를 쓴다.
+
+### 재학생 / 동문회 나눔 (PM 2026-11-29)
+- 일정 `events.audience`: STUDENT(재학생, 공개) · ALUMNI(동문회 전용 — 로그인한 동문회 회원·관리자만, 공개 ICS 피드 제외) · MEMBER(전체, 공개).
+  등록·수정·삭제는 재학생 관리자=STUDENT, 동문회 관리자=ALUMNI·MEMBER, **레벨 3 은 전부** (`EventAudience`).
+- 알림 대상 `NotifyTarget`(STUDENT/ALUMNI/MEMBER): 볼 수 없는 쪽엔 못 보내고, 레벨 1·2 는 자기 신분에게만, 레벨 3 만 양쪽.
+  수신은 레벨 1·2 관리자도 **자기 신분 쪽만**, 레벨 3 은 양쪽 (`findUserIdsByTarget`, PM 2026-11-30).
+- 공지게시판은 재학생/동문회 두 개(`read_scope` STUDENT/ALUMNI) — 신분 전용 게시판 글쓰기는 그 신분만(레벨 3 예외, `BoardPolicy.canWrite`).
+  `boards.member_name` 은 회원에게 보이는 이름(관리자는 `name`), 비로그인 목록은 같은 이름을 하나로 묶고 403 에 `redirectBoardId` 를 준다.
+- 연동 캘린더(구글·네이버·카카오·아이폰 전용 구독 `ics`)는 `sync_student`/`sync_alumni` 두 스위치 (`CalendarLinkScope`, `PUT .../calendar/{provider}/scopes`).
+  아이폰 전용 구독은 `user_calendar_feed` token 주소(`/api/event/feed/{token}.ics`) — 공개 피드엔 동문회 전용이 못 들어가서.
+- 관리자가 회원 구분을 바꾸면(`UserServiceImpl.updateUser`) 커밋 뒤 `MemberTypeCalendarSync` 가 연동 스위치를 맞추고
+  (재학생→동문회는 '둘 다', 반대는 재학생만 + 못 보는 일정 제거) 본인에게 `MEMBER_TYPE` 알림 — 프론트가 다음 접속에 창으로 한 번 띄운다.
 
 ### 게시판은 하드코딩하지 않는다
 - `BoardType` enum은 **제거됨**. 게시판별 정책(열람·작성 권한, 익명/비밀댓글/첨부/카테고리 사용, 기본 카테고리,

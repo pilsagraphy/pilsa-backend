@@ -32,6 +32,15 @@ public interface NotificationMapper {
     /** 살아 있는 회원 전원 (일정 알림 수신자) */
     List<Long> findAllActiveUserIds();
 
+    /**
+     * 알림 대상({@link com.back.mypage.notification.dto.NotifyTarget}) 회원 전원. 탈퇴자 제외.
+     * STUDENT/ALUMNI 는 member_type 일치 — 레벨 1·2 관리자도 자기 신분 쪽만, 레벨 3 은 양쪽 (PM 2026-11-30). MEMBER 는 전원
+     */
+    List<Long> findUserIdsByTarget(@Param("target") String target);
+
+    /** 관리 레벨 3 관리자 (관리자 할 일 알림 수신자). memberType 이 null 이면 신분 무관 */
+    List<Long> findTopAdminIds(@Param("memberType") String memberType);
+
     /** 목록 — 최근 N개월(months), state=normal, 최신순. boardId 는 posts 조인으로 유도 */
     List<NotificationResponse> findByUser(@Param("userId") Long userId, @Param("months") int months);
 

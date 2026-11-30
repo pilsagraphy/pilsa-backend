@@ -40,9 +40,11 @@ public class KakaoCalendarController {
     @Operation(summary = "톡캘린더 - 연동 동의 URL", description = "returnTo(선택). scope=talk_calendar 동의를 받는다. 키가 없으면 503")
     @GetMapping("/api/user/mypage/calendar/kakao/authorize")
     public ResponseEntity<Map<String, String>> authorize(@RequestParam(value = "returnTo", required = false) String returnTo,
+                                                         @RequestParam(value = "student", required = false) Boolean student,
+                                                         @RequestParam(value = "alumni", required = false) Boolean alumni,
                                                          HttpServletResponse response) {
         KakaoCalendarService.Authorize authorize =
-                calendarService.buildAuthorize(AuthUtils.currentUserId(), GoogleCalendarController.sanitizeReturnTo(returnTo));
+                calendarService.buildAuthorize(AuthUtils.currentUserId(), GoogleCalendarController.sanitizeReturnTo(returnTo), student, alumni);
         stateCookie.bindState(response, authorize.state());
         return ResponseEntity.ok(Map.of("authorizeUrl", authorize.url()));
     }

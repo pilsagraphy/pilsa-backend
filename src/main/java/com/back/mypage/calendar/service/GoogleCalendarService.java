@@ -41,6 +41,9 @@ public class GoogleCalendarService {
     private final CalendarSyncMapper syncMapper;
     private final GoogleCalendarSyncService syncService;
     private final TokenCipher tokenCipher;
+    private final com.back.mypage.calendar.support.CalendarScopeChoice scopeChoice;
+
+    public static final String PROVIDER = "google";
 
     /** 동의 화면 URL 과 거기 실린 state — 컨트롤러가 state 를 쿠키로 브라우저에 묶는 데 쓴다 */
     public record Authorize(String url, String state) {
@@ -54,7 +57,12 @@ public class GoogleCalendarService {
      * @param returnTo 동의가 끝난 뒤 돌아갈 프론트 경로. null 이면 마이페이지.
      *                 캘린더 페이지의 [내 캘린더에 구독]이 그 자리에서 동의를 받고 캘린더로 돌아오는 데 쓴다.
      */
-    public Authorize buildAuthorize(Long userId, String returnTo) {
+    /**
+     * @param student 재학생 일정 받기 (연동할 때 고른 값, 없으면 null)
+     * @param alumni  동문회 일정 받기 (동문회 회원·관리자만 의미가 있다)
+     */
+    public Authorize buildAuthorize(Long userId, String returnTo, Boolean student, Boolean alumni) {
+        scopeChoice.remember(PROVIDER, userId, student, alumni);
         String state = stateService.issue(OAuthStateService.PURPOSE_CALENDAR, userId, returnTo);
         String url = oauthClient.buildAuthorizeUrl(
                 GoogleProperties.CALENDAR_SCOPE, properties.getCalendarRedirectUri(), state, true);
@@ -99,7 +107,14 @@ public class GoogleCalendarService {
         link.setRefreshToken(tokenCipher.encrypt(token.getRefreshToken()));
         link.setScopes(token.getScope());
         link.setCalendarId("primary");
+        boolean newlyLinked = calendarMapper.findByUserId(userId) == null;
         calendarMapper.upsertLink(link);
+
+        // 어떤 일정을 받을지 — 연동할 때 고른 값, 없으면 새 연동만 신분 기본값 (재연동은 지금 스위치 유지)
+        boolean[] scopes = scopeChoice.decide(PROVIDER, calendarMapper.findByUserId(userId), newlyLinked);
+        if (scopes != null) {
+            calendarMapper.updateScopes(userId, scopes[0], scopes[1]);
+        }
 
         log.info("구글 캘린더 연동 완료 - userId={}", userId);
         return userId;
@@ -123,7 +138,9 @@ public class GoogleCalendarService {
                 link.getGoogleEmail(),
                 link.getLastSyncedAt() == null ? null : link.getLastSyncedAt().format(FORMATTER),
                 syncMapper.countByUserAndStatus(userId, UserCalendarEvent.SYNCED),
-                syncMapper.countExhausted(userId, GoogleCalendarSyncService.MAX_RETRY)
+                syncMapper.countExhausted(userId, GoogleCalendarSyncService.MAX_RETRY),
+                link.studentOn(),
+                link.alumniOn()
         );
     }
 

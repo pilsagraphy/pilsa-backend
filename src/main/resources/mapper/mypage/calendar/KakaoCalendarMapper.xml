@@ -2,25 +2,30 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.back.mypage.calendar.mapper.KakaoCalendarMapper">
 
+    <!-- 신분(member_type·admin_level)은 users 에서 매번 최신값으로 — 어떤 일정을 받을지 판정에 쓴다 (CalendarLinkScope) -->
     <sql id="linkColumns">
-        user_id           AS userId,
-        kakao_name        AS kakaoName,
-        access_token      AS accessToken,
-        access_expires_at AS accessExpiresAt,
-        refresh_token     AS refreshToken,
-        linked_at         AS linkedAt,
-        last_synced_at    AS lastSyncedAt
+        c.user_id           AS userId,
+        c.kakao_name        AS kakaoName,
+        c.access_token      AS accessToken,
+        c.access_expires_at AS accessExpiresAt,
+        c.refresh_token     AS refreshToken,
+        c.linked_at         AS linkedAt,
+        c.last_synced_at    AS lastSyncedAt,
+        c.sync_student   AS syncStudent,
+        c.sync_alumni    AS syncAlumni,
+        u.member_type    AS memberType,
+        u.admin_level    AS adminLevel
     </sql>
 
     <select id="findByUserId" resultType="com.back.mypage.calendar.dto.KakaoCalendarLink">
         SELECT <include refid="linkColumns"/>
-        FROM user_kakao_calendar
-        WHERE user_id = #{userId}
+        FROM user_kakao_calendar c
+        JOIN users u ON u.user_id = c.user_id
+        WHERE c.user_id = #{userId}
     </select>
 
     <select id="findAllLinked" resultType="com.back.mypage.calendar.dto.KakaoCalendarLink">
-        SELECT c.user_id AS userId, c.kakao_name AS kakaoName, c.access_token AS accessToken, c.access_expires_at AS accessExpiresAt,
-               c.refresh_token AS refreshToken, c.linked_at AS linkedAt, c.last_synced_at AS lastSyncedAt
+        SELECT <include refid="linkColumns"/>
         FROM user_kakao_calendar c
         JOIN users u ON u.user_id = c.user_id
         WHERE u.is_deleted = 0
@@ -48,6 +53,14 @@
 
     <update id="updateLastSyncedAt">
         UPDATE user_kakao_calendar SET last_synced_at = NOW() WHERE user_id = #{userId}
+    </update>
+
+    <!-- 재학생/동문회 일정 받기 스위치 (PM 2026-11-29) -->
+    <update id="updateScopes">
+        UPDATE user_kakao_calendar
+           SET sync_student = #{student},
+               sync_alumni  = #{alumni}
+         WHERE user_id = #{userId}
     </update>
 
     <delete id="deleteByUserId">

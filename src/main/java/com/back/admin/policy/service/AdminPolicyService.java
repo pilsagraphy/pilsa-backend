@@ -99,6 +99,13 @@ public class AdminPolicyService {
             }
             return;
         }
+        if (code.endsWith("_dates")) {
+            // 해마다 돌아오는 날짜 목록 — 관리자 할 일 알림(AdminReminderBatch)의 학기 말·학기 초 날짜
+            if (!value.matches("(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])(,(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01]))*")) {
+                throw new BaseException("날짜는 월-일(MM-DD)을 쉼표로 이어야 합니다 (예: 06-20,12-20).", HttpStatus.BAD_REQUEST);
+            }
+            return;
+        }
         if (code.endsWith("_extensions")) {
             if (!value.matches("[a-z0-9]+(,[a-z0-9]+)*")) {
                 throw new BaseException("확장자 목록은 소문자·숫자를 쉼표로 이어야 합니다 (예: jpg,png).", HttpStatus.BAD_REQUEST);
