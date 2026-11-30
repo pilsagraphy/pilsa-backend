@@ -67,6 +67,11 @@
 
     <!-- ===== 회원 정보 수정 ===== -->
 
+    <!-- 회원 구분 (바뀌기 전 값 — 바뀌면 연동 캘린더를 맞추고 본인에게 알린다) -->
+    <select id="findMemberType" resultType="string">
+        SELECT member_type FROM users WHERE user_id = #{userId}
+    </select>
+
     <select id="existsActiveUser" resultType="boolean">
         SELECT EXISTS (
             SELECT 1 FROM users

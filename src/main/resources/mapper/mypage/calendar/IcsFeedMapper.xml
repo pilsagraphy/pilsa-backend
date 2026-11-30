@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.back.mypage.calendar.mapper.IcsFeedMapper">
+
+    <!-- 신분(member_type·admin_level)은 users 에서 매번 최신값으로 — 졸업해도 같은 주소가 그대로 맞게 걸러진다 -->
+    <sql id="feedColumns">
+        f.user_id         AS userId,
+        f.token,
+        f.sync_student    AS syncStudent,
+        f.sync_alumni     AS syncAlumni,
+        f.created_at      AS createdAt,
+        f.last_fetched_at AS lastFetchedAt,
+        u.member_type     AS memberType,
+        u.admin_level     AS adminLevel
+    </sql>
+
+    <select id="findByUserId" resultType="com.back.mypage.calendar.dto.IcsFeedLink">
+        SELECT <include refid="feedColumns"/>
+        FROM user_calendar_feed f
+        JOIN users u ON u.user_id = f.user_id
+        WHERE f.user_id = #{userId}
+    </select>
+
+    <select id="findByToken" resultType="com.back.mypage.calendar.dto.IcsFeedLink">
+        SELECT <include refid="feedColumns"/>
+        FROM user_calendar_feed f
+        JOIN users u ON u.user_id = f.user_id
+        WHERE f.token = #{token}
+          AND u.is_deleted = 0
+    </select>
+
+    <insert id="insert">
+        INSERT INTO user_calendar_feed (user_id, token, sync_student, sync_alumni, created_at)
+        VALUES (#{userId}, #{token}, #{student}, #{alumni}, NOW())
+    </insert>
+
+    <update id="updateScopes">
+        UPDATE user_calendar_feed
+           SET sync_student = #{student},
+               sync_alumni  = #{alumni}
+         WHERE user_id = #{userId}
+    </update>
+
+    <update id="touchFetched">
+        UPDATE user_calendar_feed SET last_fetched_at = NOW() WHERE user_id = #{userId}
+    </update>
+
+    <!-- 구독 해제는 행을 지운다 — 주소(token)가 곧 권한이라 남겨 두면 옛 주소가 계속 살아 있게 된다 -->
+    <delete id="deleteByUserId">
+        DELETE FROM user_calendar_feed WHERE user_id = #{userId}
+    </delete>
+
+</mapper>

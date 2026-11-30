@@ -29,6 +29,8 @@ import java.util.regex.Pattern;
 public class UserServiceImpl implements UserService {
 
     private final UserMapper userMapper;
+    // 회원 구분이 바뀌면 연동 캘린더를 맞추고 본인에게 알린다 (PM 2026-11-30)
+    private final com.back.mypage.calendar.service.MemberTypeCalendarSync memberTypeCalendarSync;
 
     // ===== 회원 정보 수정 검증 규칙 =====
     // 이름: 한글/영문 문자만 (숫자·특수문자 불가), 공백 허용
@@ -157,8 +159,26 @@ public class UserServiceImpl implements UserService {
             throw new UserException("유효하지 않은 관리 권한 레벨입니다. (0~3)", HttpStatus.BAD_REQUEST);
         }
 
+        String memberTypeBefore = request.getMemberType() == null ? null : userMapper.findMemberType(userId);
         userMapper.updateUser(userId, request);
         log.info("회원 정보 수정 완료 - userId: {}, 요청: {}", userId, request);
+
+        // 재학생 ↔ 동문회가 바뀌었으면 커밋 뒤에 연동 캘린더(구글·네이버·카카오·전용 구독)를 새 신분에 맞추고 본인에게 알린다.
+        // 커밋 뒤여야 연동 쪽이 users 의 새 신분을 읽는다. 실패해도 회원 수정은 이미 끝난 일이라 로그만 남는다
+        String memberTypeAfter = request.getMemberType();
+        if (memberTypeAfter != null && memberTypeBefore != null && !memberTypeAfter.equals(memberTypeBefore)) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            try {
+                                memberTypeCalendarSync.onMemberTypeChanged(userId, memberTypeBefore, memberTypeAfter);
+                            } catch (Exception e) {
+                                log.warn("신분 변경 후속 처리 실패 - userId: {}, {}", userId, e.getMessage());
+                            }
+                        }
+                    });
+        }
         return new UserResponse("회원 정보가 수정되었습니다.", userId);
     }
 

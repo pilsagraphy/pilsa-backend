@@ -16,6 +16,9 @@ public interface EventMapper {
     // 2. 캘린더 구독(ICS) 피드용 전체 일정 — 공개 피드라 동문회 전용은 빠진다
     List<EventCalendarRow> findAllForCalendar();
 
+    // 2-1. 회원 전용 구독 피드용 — 동문회 전용 포함 전부 (받을 일정은 서비스가 거른다)
+    List<EventCalendarRow> findAllForCalendarIncludingAlumni();
+
     // 3. 단일 일정 ICS 용 — 없거나 삭제된 일정이면 null
     EventCalendarRow findOneForCalendar(@Param("eventId") Long eventId, @Param("includeAlumni") boolean includeAlumni);
 

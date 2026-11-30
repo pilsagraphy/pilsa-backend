@@ -25,6 +25,9 @@ public interface UserMapper {
     // 활성(미탈퇴) 회원 존재 여부 - 수정 대상 확인용
     boolean existsActiveUser(@Param("userId") Long userId);
 
+    // 회원 구분 STUDENT / ALUMNI (바뀌기 전 값 확인용)
+    String findMemberType(@Param("userId") Long userId);
+
     // 이메일 중복 확인 (본인 제외) - uq_users_email
     boolean existsEmailExcludingUser(@Param("email") String email, @Param("userId") Long userId);
 

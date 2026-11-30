@@ -15,7 +15,10 @@ public enum NotificationType {
     TRENDING("이번 주 인기 글을 모아 봤어요"),
     // 관리 레벨 3 에게 가는 운영 할 일 — 학기 말 졸업생 신분 변경 · 학기 초 재등록 · 이 주의 문장 소진 (PM 2026-11-29).
     // target_type 이 갈 화면: members(회원 관리) · quotes(이 주의 문장 관리) · admin(관리자 홈). target_id 는 없다
-    ADMIN_TASK("관리자 할 일이 있어요");
+    ADMIN_TASK("관리자 할 일이 있어요"),
+    // 회원 구분(재학생 ↔ 동문회)이 바뀌었을 때 본인에게 — 연동 캘린더를 어떻게 바꿨는지 · 다시 구독해야 하는지 (PM 2026-11-30).
+    // target_type 은 settings(마이페이지 설정). 다음 접속 때 프론트가 안 읽은 이 알림을 창으로 한 번 띄운다
+    MEMBER_TYPE("회원 구분이 바뀌었어요");
 
     private final String defaultTitle;
 

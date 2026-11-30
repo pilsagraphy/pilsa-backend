@@ -34,7 +34,7 @@ public interface NotificationMapper {
 
     /**
      * 알림 대상({@link com.back.mypage.notification.dto.NotifyTarget}) 회원 전원. 탈퇴자 제외.
-     * STUDENT/ALUMNI 는 member_type 일치만 — 관리자도 자기 신분 쪽 알림만 받는다 (PM 2026-11-29). MEMBER 는 전원
+     * STUDENT/ALUMNI 는 member_type 일치 — 레벨 1·2 관리자도 자기 신분 쪽만, 레벨 3 은 양쪽 (PM 2026-11-30). MEMBER 는 전원
      */
     List<Long> findUserIdsByTarget(@Param("target") String target);
 

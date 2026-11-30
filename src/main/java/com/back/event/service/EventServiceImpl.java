@@ -100,7 +100,19 @@ public class EventServiceImpl implements EventService {
      */
     @Override
     public String buildCalendarFeed() {
-        return buildIcs(eventMapper.findAllForCalendar());
+        return buildIcs(eventMapper.findAllForCalendar(), "필사그래피 일정");
+    }
+
+    /**
+     * 회원 전용 구독 피드. 공개 피드와 같은 규칙(UID·종일·이스케이프)으로 만들되, 동문회 전용까지 읽어 와서
+     * includeAudience 가 받기로 한 대상만 넣는다. 구독 앱은 피드를 통째로 다시 읽으므로 빠진 일정은 앱에서도 사라진다.
+     */
+    @Override
+    public String buildCalendarFeed(java.util.function.Predicate<String> includeAudience, String calendarName) {
+        List<EventCalendarRow> rows = eventMapper.findAllForCalendarIncludingAlumni().stream()
+                .filter(row -> includeAudience.test(row.getAudience()))
+                .toList();
+        return buildIcs(rows, calendarName);
     }
 
     /**
@@ -129,19 +141,19 @@ public class EventServiceImpl implements EventService {
         if (row == null) {
             throw new EventException("존재하지 않거나 삭제된 일정입니다.", HttpStatus.NOT_FOUND);
         }
-        return buildIcs(List.of(row));
+        return buildIcs(List.of(row), "필사그래피 일정");
     }
 
     // VCALENDAR 헤더 + VEVENT 들 + 푸터.
     // 전체 피드와 단일 일정이 같은 규칙(UID·종일 처리·이스케이프)을 쓰도록 한곳에 모아 둔다.
-    private String buildIcs(List<EventCalendarRow> rows) {
+    private String buildIcs(List<EventCalendarRow> rows, String calendarName) {
         StringBuilder sb = new StringBuilder();
         line(sb, "BEGIN:VCALENDAR");
         line(sb, "VERSION:2.0");
         line(sb, "PRODID:-//pilsagraphy//homepage//KO");
         line(sb, "CALSCALE:GREGORIAN");
         line(sb, "METHOD:PUBLISH");
-        line(sb, "X-WR-CALNAME:필사그래피 일정");
+        line(sb, "X-WR-CALNAME:" + escapeIcs(calendarName));
         line(sb, "X-WR-TIMEZONE:Asia/Seoul");
 
         for (EventCalendarRow row : rows) {

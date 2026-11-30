@@ -275,6 +275,22 @@ public class GoogleCalendarSyncService {
         return removed;
     }
 
+    /**
+     * 이제 볼 수 없는 일정을 캘린더에서 뺀다 — 회원 구분이 동문회 → 재학생으로 바뀐 경우(동문회 전용 일정).
+     * 신분을 users 에서 다시 읽은 link 를 받는다. 지운 건수
+     */
+    public int removeInvisible(GoogleCalendarLink link) {
+        int removed = 0;
+        for (UserCalendarEvent mapping : syncMapper.findMappingsByUser(link.getUserId())) {
+            EventCalendarRow event = syncMapper.findEventForSync(mapping.getEventId());
+            if (event != null && !link.canSee(event.getAudience())) {
+                removeFromCalendar(link, mapping);
+                removed++;
+            }
+        }
+        return removed;
+    }
+
     // ─────────────────────── 내부 ───────────────────────
 
     /** 아직 반영되지 않은 일정만 넣는다 — 이미 들어간 것을 또 넣으면 사용자 캘린더에 중복으로 쌓인다. */

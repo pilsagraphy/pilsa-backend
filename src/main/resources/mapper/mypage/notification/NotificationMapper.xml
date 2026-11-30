@@ -23,13 +23,14 @@
         SELECT user_id FROM users WHERE is_deleted = 0
     </select>
 
-    <!-- 일정·중요 글 알림 수신자 (NotifyTarget). 관리자라도 자기 신분 쪽만 받는다 — 재학생 관리자에게 동문회 공지 알림이 가지 않게 -->
+    <!-- 일정·중요 글 알림 수신자 (NotifyTarget). 관리 레벨 1·2 는 자기 신분 쪽만 받고(재학생 관리자에게 동문회 공지 알림이 가지 않게),
+         레벨 3 은 양쪽 다 받는다 (PM 2026-11-30) -->
     <select id="findUserIdsByTarget" resultType="long">
         SELECT user_id
         FROM users
         WHERE is_deleted = 0
         <if test="target != 'MEMBER'">
-          AND member_type = #{target}
+          AND (member_type = #{target} OR admin_level &gt;= 3)
         </if>
     </select>
 

@@ -5,6 +5,7 @@ import com.back.mypage.calendar.dto.CalendarLinkScope;
 import com.back.mypage.calendar.dto.GoogleCalendarLink;
 import com.back.mypage.calendar.dto.KakaoCalendarLink;
 import com.back.mypage.calendar.mapper.GoogleCalendarMapper;
+import com.back.mypage.calendar.mapper.IcsFeedMapper;
 import com.back.mypage.calendar.mapper.KakaoCalendarMapper;
 import com.back.mypage.calendar.mapper.NaverCalendarMapper;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,7 @@ public class CalendarScopeService {
     private final GoogleCalendarMapper googleMapper;
     private final KakaoCalendarMapper kakaoMapper;
     private final NaverCalendarMapper naverMapper;
+    private final IcsFeedMapper icsMapper;
     private final GoogleCalendarSyncService googleSync;
     private final KakaoCalendarService kakaoService;
     private final NaverCalendarService naverService;
@@ -42,7 +44,8 @@ public class CalendarScopeService {
             case GoogleCalendarService.PROVIDER -> updateGoogle(userId, student, alumni, removeEvents);
             case KakaoCalendarService.PROVIDER -> updateKakao(userId, student, alumni, removeEvents);
             case NaverCalendarService.PROVIDER -> updateNaver(userId, student, alumni);
-            default -> throw new GoogleIntegrationException("알 수 없는 캘린더입니다. (google · naver · kakao)", HttpStatus.NOT_FOUND);
+            case IcsFeedService.PROVIDER -> updateIcs(userId, student, alumni);
+            default -> throw new GoogleIntegrationException("알 수 없는 캘린더입니다. (google · naver · kakao · ics)", HttpStatus.NOT_FOUND);
         };
     }
 
@@ -87,6 +90,15 @@ public class CalendarScopeService {
         naverMapper.updateScopes(userId, student, alumni);
         naverService.pushAddedScopes(userId, oldStudent, oldAlumni);
         log.info("네이버 캘린더 받기 스위치 - userId={}, 재학생 {}→{}, 동문회 {}→{}", userId, oldStudent, student, oldAlumni, alumni);
+        return new Result(student, alumni, 0);
+    }
+
+    /** 전용 구독 주소 — 스위치만 바꾸면 된다. 구독 앱이 다음에 가져갈 때 새 스위치대로 걸러진다(넣고 지우는 일이 없다) */
+    private Result updateIcs(Long userId, boolean student, boolean alumni) {
+        CalendarLinkScope link = icsMapper.findByUserId(userId);
+        if (link == null) throw notLinked("전용 구독 주소");
+        validate(link, student, alumni);
+        icsMapper.updateScopes(userId, student, alumni);
         return new Result(student, alumni, 0);
     }
 

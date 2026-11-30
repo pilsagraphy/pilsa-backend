@@ -257,6 +257,19 @@ public class KakaoCalendarService {
         return removed;
     }
 
+    /** 이제 볼 수 없는 일정 빼기 — 동문회 → 재학생으로 바뀐 경우 (구글과 같은 규칙). 지운 건수 */
+    public int removeInvisible(KakaoCalendarLink link) {
+        int removed = 0;
+        for (UserCalendarEvent mapping : mapper.findMappingsByUser(link.getUserId())) {
+            EventCalendarRow event = eventSource.findEventForSync(mapping.getEventId());
+            if (event != null && !link.canSee(event.getAudience())) {
+                removeFromCalendar(link, mapping);
+                removed++;
+            }
+        }
+        return removed;
+    }
+
     // ─────────────────────── 내부 ───────────────────────
 
     private void syncIfAbsent(KakaoCalendarLink link, EventCalendarRow event) {

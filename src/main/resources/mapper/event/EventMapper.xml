@@ -31,6 +31,14 @@
         ORDER BY start_at ASC, event_id ASC
     </select>
 
+    <!-- 회원 전용 구독 피드(아이폰 '내 전용 주소')의 재료 — 동문회 전용까지 전부. 누구에게 줄지는 서비스가 연동 스위치로 거른다 -->
+    <select id="findAllForCalendarIncludingAlumni" resultType="com.back.event.dto.EventCalendarRow">
+        SELECT <include refid="calendarRowColumns"/>
+        FROM events
+        WHERE state = 'normal'
+        ORDER BY start_at ASC, event_id ASC
+    </select>
+
     <!-- 일정 1건 ICS. 동문회 전용은 볼 수 있는 사람(includeAlumni)에게만 -->
     <select id="findOneForCalendar" resultType="com.back.event.dto.EventCalendarRow">
         SELECT <include refid="calendarRowColumns"/>
