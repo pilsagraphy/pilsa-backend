@@ -149,8 +149,8 @@ public class AdminBoardService {
             throw new BoardException("존재하지 않는 게시판입니다.", HttpStatus.NOT_FOUND);
         }
         // 공지사항은 절대 지우지 않는다 (PM) — 메인 화면과 관리자 홈이 이 게시판을 전제로 그려진다
-        if (NOTICE_BOARD_ID.equals(boardId) || NOTICE_BOARD_NAMES.contains(target.getName())
-                || NOTICE_BOARD_NAMES.contains(target.getMemberName())) {
+        if (NOTICE_BOARD_ID.equals(boardId) || isNoticeBoardName(target.getName())
+                || isNoticeBoardName(target.getMemberName())) {
             throw new BoardException("공지사항 게시판은 삭제할 수 없습니다.", HttpStatus.BAD_REQUEST);
         }
         // 글이 남아 있으면 삭제 금지 (글을 먼저 정리하게 유도 — 고아 게시글 방지)
@@ -213,6 +213,14 @@ public class AdminBoardService {
         response.setAllowAnonymous(policy.getAllowAnonymous());
         response.setAllowPrivateComment(policy.getAllowPrivateComment());
         return response;
+    }
+
+    /**
+     * 공지게시판 이름인지. Set.of 는 contains(null) 에서 NPE 를 던지므로 null 을 먼저 거른다 —
+     * member_name 은 대부분의 게시판에서 NULL 이라, 거르지 않으면 공지가 아닌 게시판 삭제가 전부 500 이 된다.
+     */
+    private static boolean isNoticeBoardName(String name) {
+        return name != null && NOTICE_BOARD_NAMES.contains(name);
     }
 
     /** 회원용 이름 정리 — 앞뒤 공백 제거, 비면 null, 50자 제한 */
