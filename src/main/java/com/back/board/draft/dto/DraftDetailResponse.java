@@ -1,6 +1,8 @@
 package com.back.board.draft.dto;
 
 import com.back.board.dto.AttachmentFileResponse;
+import com.back.poll.dto.PollRequest;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -27,4 +29,10 @@ public class DraftDetailResponse {
 
     // 일반 첨부 목록 (없으면 빈 목록). 본문 이미지는 제외 — content 에 이미 들어 있음
     private List<AttachmentFileResponse> attachments;
+
+    // 작성 중이던 투표 (없으면 null) — 저장한 모양 그대로 (question · options · allowMultiple · isAnonymous)
+    private PollRequest poll;
+
+    @JsonIgnore
+    private String pollJson;
 }

@@ -31,6 +31,7 @@
                content,
                category_id  AS categoryId,
                is_anonymous AS isAnonymous,
+               poll_json    AS pollJson,
                updated_at   AS updatedAt
         FROM drafts
         WHERE draft_id = #{draftId}
@@ -62,9 +63,9 @@
     <!-- 신규 저장. slot_no 는 서비스가 찾은 빈 슬롯.
          상한(5개)은 uq_drafts_user_board_slot 가 물리 보증 — 경합 시 6번째 INSERT 는 duplicate-key 로 실패한다. -->
     <insert id="insertDraft" useGeneratedKeys="true" keyProperty="request.draftId" keyColumn="draft_id">
-        INSERT INTO drafts (user_id, board_id, slot_no, category_id, title, content, is_anonymous, created_at, updated_at)
+        INSERT INTO drafts (user_id, board_id, slot_no, category_id, title, content, is_anonymous, poll_json, created_at, updated_at)
         VALUES (#{userId}, #{boardId}, #{slotNo}, #{request.categoryId}, #{request.title}, #{request.content},
-                #{request.isAnonymous}, NOW(), NOW())
+                #{request.isAnonymous}, #{request.pollJson}, NOW(), NOW())
     </insert>
 
     <!-- 덮어쓰기. 본인 + 해당 게시판인 것만 (남의 것/다른 게시판은 0행 → 404). 슬롯 유지, updated_at 만 갱신(ON UPDATE) -->
@@ -73,7 +74,8 @@
         SET title        = #{request.title},
             content      = #{request.content},
             category_id  = #{request.categoryId},
-            is_anonymous = #{request.isAnonymous}
+            is_anonymous = #{request.isAnonymous},
+            poll_json    = #{request.pollJson}
         WHERE draft_id = #{draftId}
           AND user_id  = #{userId}
           AND board_id = #{boardId}

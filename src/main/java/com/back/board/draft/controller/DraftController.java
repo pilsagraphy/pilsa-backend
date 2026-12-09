@@ -77,8 +77,10 @@ public class DraftController {
                     ```json
                     {"draftId": 7, "title": "작성 중", "content": "본문", "categoryId": 4,
                      "isAnonymous": false, "updatedAt": "2026-08-14T21:30:00",
-                     "attachments": [{"attachmentId": 31, "originName": "자료.pdf", "fileUrl": "/api/user/files/31", "fileSize": 12345}]}
+                     "attachments": [{"attachmentId": 31, "originName": "자료.pdf", "fileUrl": "/api/user/files/31", "fileSize": 12345}],
+                     "poll": {"question": "다음 정기모임 날짜", "options": ["금요일 저녁", "토요일 오후"], "allowMultiple": false, "isAnonymous": false, "allowAddOption": false}}
                     ```
+                    ※ poll: 작성 중이던 투표 (없으면 null). 저장한 모양 그대로 — 검사는 발행 때 (PM 2026-12-09)
 
                     실패: 404 {"message":"존재하지 않는 임시저장입니다."} (남의 초안·다른 게시판)
                     """)
@@ -99,8 +101,10 @@ public class DraftController {
 
                     ### 요청 예시
                     ```json
-                    {"title": "작성 중", "content": "본문", "categoryId": 4, "isAnonymous": false, "attachmentIds": [31, 32]}
+                    {"title": "작성 중", "content": "본문", "categoryId": 4, "isAnonymous": false, "attachmentIds": [31, 32],
+                     "poll": {"question": "다음 정기모임 날짜", "options": ["금요일 저녁", ""], "allowMultiple": false, "isAnonymous": false, "allowAddOption": false}}
                     ```
+                    poll 은 선택 — 작성 중인 투표를 그대로 보존한다(빈 선택지 포함). 선택지 10개 · 글자 100자를 넘는 부분만 잘린다.
 
                     ### 응답 예시
                     ```json
@@ -126,8 +130,10 @@ public class DraftController {
 
                     ### 요청 예시
                     ```json
-                    {"title": "작성 중", "content": "본문", "categoryId": 4, "isAnonymous": false, "attachmentIds": [31, 32]}
+                    {"title": "작성 중", "content": "본문", "categoryId": 4, "isAnonymous": false, "attachmentIds": [31, 32],
+                     "poll": {"question": "다음 정기모임 날짜", "options": ["금요일 저녁", ""], "allowMultiple": false, "isAnonymous": false, "allowAddOption": false}}
                     ```
+                    poll 은 선택 — 작성 중인 투표를 그대로 보존한다(빈 선택지 포함). 선택지 10개 · 글자 100자를 넘는 부분만 잘린다.
 
                     ### 응답 예시
                     ```json

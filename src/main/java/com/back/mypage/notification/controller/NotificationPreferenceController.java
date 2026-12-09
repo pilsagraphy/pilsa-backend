@@ -24,10 +24,11 @@ public class NotificationPreferenceController {
     private final NotificationPreferenceService service;
 
     @Operation(summary = "내 알림 유형 설정", description = """
-            마이페이지 > 설정 > 알림. 회원이 고를 수 있는 네 유형의 켜짐 여부. 행이 없으면 켜짐.
+            마이페이지 > 설정 > 알림. 회원이 고를 수 있는 유형의 켜짐 여부. 행이 없으면 켜짐.
             관리자가 운영 관리 > 알림 설정에서 끈 유형은 여기서 켜 둬도 오지 않는다.
+            SUGGESTION_ANSWER(내 건의사항에 답변)는 모두에게, SUGGESTION_NEW(새 건의사항 접수)는 관리자 응답에만 들어 있다.
             ```json
-            { "settings": { "COMMENT": true, "REPLY": true, "PINNED_POST": false, "EVENT": true } }
+            { "settings": { "COMMENT": true, "REPLY": true, "PINNED_POST": false, "EVENT": true, "SUGGESTION_ANSWER": true } }
             ```""")
     @GetMapping("/notification-settings")
     public ResponseEntity<Map<String, Object>> getSettings() {
@@ -35,7 +36,7 @@ public class NotificationPreferenceController {
     }
 
     @Operation(summary = "알림 유형 켜기/끄기", description = """
-            경로의 type 은 COMMENT / REPLY / PINNED_POST / EVENT. 본문 `{ "enabled": false }`. 바뀐 전체 설정을 돌려준다.
+            경로의 type 은 COMMENT / REPLY / PINNED_POST / EVENT / SUGGESTION_ANSWER / SUGGESTION_NEW. 본문 `{ "enabled": false }`. 바뀐 전체 설정을 돌려준다.
             그 밖의 유형(신고 처리·제재)은 400.""")
     @PutMapping("/notification-settings/{type}")
     public ResponseEntity<Map<String, Object>> updateSetting(@PathVariable String type,
@@ -44,7 +45,8 @@ public class NotificationPreferenceController {
     }
 
     @Operation(summary = "글/댓글 알림 끔 여부", description = """
-            `?targetType=post&targetId=12` — post 는 "이 글의 댓글 알림", comment 는 "이 댓글의 답글 알림".
+            `?targetType=post&targetId=12` — post 는 "이 글의 댓글 알림", comment 는 "이 댓글의 답글 알림",
+            suggestion 은 "이 건의사항의 답변 알림"(id 는 suggestionId).
             ```json
             { "muted": true }
             ```""")

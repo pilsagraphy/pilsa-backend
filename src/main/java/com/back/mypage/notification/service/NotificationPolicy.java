@@ -47,7 +47,7 @@ public class NotificationPolicy {
         return enabled;
     }
 
-    /** 유형 → policy_settings 키. 스위치를 둔 네 가지만 */
+    /** 유형 → policy_settings 키. 스위치를 둔 유형만 (나머지는 항상 보낸다) */
     static String codeFor(NotificationType type) {
         return switch (type) {
             case COMMENT -> "notify_comment";
@@ -55,6 +55,8 @@ public class NotificationPolicy {
             case PINNED_POST -> "notify_pinned_post";
             case EVENT -> "notify_event";
             case TRENDING -> "notify_trending";
+            case SUGGESTION_ANSWER -> "notify_suggestion_answer";
+            case SUGGESTION_NEW -> "notify_suggestion_new";
             default -> null;
         };
     }

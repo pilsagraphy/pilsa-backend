@@ -67,6 +67,14 @@
           AND NOT EXISTS (SELECT 1 FROM events e       WHERE e.user_id = u.user_id)
           AND NOT EXISTS (SELECT 1 FROM quotes q       WHERE q.writer_id = u.user_id)
           AND NOT EXISTS (SELECT 1 FROM donations d    WHERE d.user_id = u.user_id OR d.created_by = u.user_id)
+          <!-- 건의사항(PM 2026-12-09) — 건의 작성자 · 답변·삭제한 관리자 · 의견 작성자 · 파일 올린 사람 (users 외래키) -->
+          AND NOT EXISTS (SELECT 1 FROM suggestions sg WHERE sg.user_id = u.user_id OR sg.answered_by = u.user_id OR sg.deleted_by = u.user_id)
+          AND NOT EXISTS (SELECT 1 FROM suggestion_notes sn WHERE sn.user_id = u.user_id)
+          AND NOT EXISTS (SELECT 1 FROM suggestion_attachments sa WHERE sa.uploader_id = u.user_id)
+          <!-- 투표(PM 2026-12-09) — 투표를 만든 사람 · 선택지를 보탠 사람 · 표를 던진 사람 (users 외래키. 공개 투표는 이름이 보인다) -->
+          AND NOT EXISTS (SELECT 1 FROM polls pl2      WHERE pl2.user_id = u.user_id)
+          AND NOT EXISTS (SELECT 1 FROM poll_options po WHERE po.user_id = u.user_id)
+          AND NOT EXISTS (SELECT 1 FROM poll_votes pv  WHERE pv.user_id = u.user_id)
     </select>
 
     <delete id="deleteNotificationsByUserIds">
