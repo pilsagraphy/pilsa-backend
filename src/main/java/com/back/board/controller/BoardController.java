@@ -107,7 +107,7 @@ public class BoardController {
                       "posts": [
                         {"postId": 171, "title": "제목", "authorName": "홍길동", "likeCount": 2,
                          "viewCount": 15, "commentCount": 4, "categoryName": "일상", "isPinned": false,
-                         "isAnonymous": false, "hasAttachment": true, "created": "2026-08-14T10:12:30"}
+                         "isAnonymous": false, "hasAttachment": true, "hasImage": false, "created": "2026-08-14T10:12:30"}
                       ]
                     }
                     ```

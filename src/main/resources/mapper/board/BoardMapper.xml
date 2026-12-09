@@ -159,6 +159,12 @@
                  WHERE a.post_id = p.post_id
                    AND a.state = 'normal'
                    AND a.usage_type = 'attachment') AS hasAttachment,
+        <!-- 목록의 이미지 아이콘: 본문에 넣은 이미지(inline)가 살아 있을 때만 true (PM 2026-12-09).
+             본문에서 지운 이미지는 저장 시 syncInlineAttachments 가 소프트삭제하므로 state 로 판정된다 -->
+        EXISTS (SELECT 1 FROM attachments a
+                 WHERE a.post_id = p.post_id
+                   AND a.state = 'normal'
+                   AND a.usage_type = 'inline') AS hasImage,
         (SELECT COUNT(*) FROM comments cm WHERE cm.post_id = p.post_id AND cm.state = 'normal') AS commentCount,
         (SELECT COUNT(*) FROM post_likes pl WHERE pl.post_id = p.post_id) AS likeCount
         FROM posts p
