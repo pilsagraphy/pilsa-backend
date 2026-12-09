@@ -5,22 +5,28 @@
 
     <select id="selectDonationList" resultType="com.back.donation.dto.DonationResponse">
         SELECT
-            donation_id AS donationId,
-            amount,
-            is_anonymous AS isAnonymous,
-            display_name AS displayName,
-            affiliation,
-            major,
-            message,
-            donated_at AS donatedAt,
-            photo_url AS photoUrl
+            d.donation_id AS donationId,
+            d.amount,
+            d.is_anonymous AS isAnonymous,
+            d.display_name AS displayName,
+            d.affiliation,
+            d.major,
+            d.message,
+            d.donated_at AS donatedAt,
+            d.photo_url AS photoUrl,
+            <!-- 학번은 입학년도(앞 4자리)만 — 공개 화면이라 학번 전체를 내보내지 않는다 (PM 2026-12-09).
+                 탈퇴 회원의 student_no 는 재가입 대조용 해시라 연도가 아니므로 빼고, 꼴이 연도가 아닌 값도 거른다 -->
+            CASE WHEN u.is_deleted = 0 AND u.student_no REGEXP '^(19|20)[0-9]{2}'
+                 THEN CAST(LEFT(u.student_no, 4) AS UNSIGNED)
+            END AS admissionYear
         FROM
-            donations
+            donations d
+            LEFT JOIN users u ON u.user_id = d.user_id
         WHERE
-            state = 'normal'
+            d.state = 'normal'
         ORDER BY
-            amount DESC,
-            donated_at DESC
+            d.amount DESC,
+            d.donated_at DESC
     </select>
 
 </mapper>

@@ -17,4 +17,8 @@ public class DonationResponse {
     private Boolean isAnonymous;
 
     private String photoUrl;
+
+    // 입학년도(학번 앞 4자리, 예: 2017) — 화면은 "17학번" 으로 쓴다 (PM 2026-12-09).
+    // 공개 API 라 학번 전체는 싣지 않는다. 익명·탈퇴·회원 미연결이면 null
+    private Integer admissionYear;
 }

@@ -23,6 +23,7 @@ public class DonationServiceImpl implements DonationService {
                 Donation.setDisplayName("익명후원자");
                 Donation.setAffiliation(null); // 소속도 숨김 처리
                 Donation.setPhotoUrl(null); // 익명일 경우 사진 경로도 제거
+                Donation.setAdmissionYear(null); // 학번(입학년도)도 숨김 — 이름을 가렸는데 학번이 보이면 누군지 좁혀진다
             }
             return Donation;
         }).collect(Collectors.toList());
