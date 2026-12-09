@@ -193,6 +193,35 @@ public class NaverCalendarService {
         log.info("네이버 캘린더 팬아웃 - eventId={}, 대상 {}명 중 {}명", eventId, links.size(), ok);
     }
 
+    /**
+     * 달력의 '이 일정만 담기' — 받기 스위치와 상관없이 이 일정 하나를 네이버 캘린더에 넣는다 (PM 2026-12-09). 동기.
+     * 네이버는 넣은 일정을 기록하지 않아(넣기만 되는 API), 담아 둔 뒤 그쪽 스위치를 켜면 한 번 더 들어갈 수 있다 — PM 감수.
+     *
+     * @return 넣었으면 true, 이미 스위치로 받는 일정이면 false
+     */
+    public boolean addOne(Long userId, Long eventId) {
+        NaverCalendarLink link = mapper.findByUserId(userId);
+        if (link == null) throw new GoogleIntegrationException("연동된 네이버 캘린더가 없습니다.", HttpStatus.NOT_FOUND);
+        EventCalendarRow event = eventSource.findEventForSync(eventId);
+        if (event == null || !link.canSee(event.getAudience())) {
+            throw new GoogleIntegrationException("일정을 찾을 수 없습니다.", HttpStatus.NOT_FOUND);
+        }
+        if (link.wants(event.getAudience())) return false; // 연동할 때·새 일정이 생길 때 이미 넣어 준다
+        String accessToken = accessTokenFor(link);
+        if (accessToken == null) {
+            throw new GoogleIntegrationException("네이버 연동이 만료됐어요. 마이페이지 → 설정에서 다시 연동해 주세요.", HttpStatus.CONFLICT);
+        }
+        try {
+            naver.createSchedule(accessToken, eventService.buildEventFeedForSync(eventId));
+        } catch (Exception e) {
+            log.warn("네이버 캘린더 일정 하나 담기 실패 - userId={}, eventId={}, {}", userId, eventId, e.getMessage());
+            throw new GoogleIntegrationException("네이버 캘린더에 넣지 못했어요. 잠시 뒤 다시 시도해 주세요.", HttpStatus.BAD_GATEWAY);
+        }
+        mapper.bumpSent(userId, 1);
+        log.info("네이버 캘린더 일정 하나 담기 - userId={}, eventId={}", userId, eventId);
+        return true;
+    }
+
     /** 만료 전이면 저장된 access token, 아니면 refresh 로 새로 받아 저장. 갱신까지 실패하면 null */
     private String accessTokenFor(NaverCalendarLink link) {
         try {
