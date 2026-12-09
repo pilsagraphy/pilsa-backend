@@ -23,6 +23,8 @@ import java.util.List;
  * 재학생 → 동문회 (졸업): 연동마다 받기 스위치를 '둘 다'로 바꾸고 동문회 일정을 채워 넣는다.
  *   재학생 시절 넣어 둔 일정은 그대로 둔다. 한쪽만 받고 싶으면 마이페이지 설정에서 끄면 된다 (PM: 기본은 둘 다).
  * 동문회 → 재학생 (잘못 바꾼 것을 되돌리는 경우): 재학생 일정만 받게 하고, 이제 볼 수 없는 동문회 전용 일정은 캘린더에서 뺀다.
+ * 네이버·카카오를 받기 없이 연동만 해 둔 경우('이 일정만 담기', PM 2026-12-09)는 스위치를 켜지 않는다 — 받겠다고 한 적이 없다.
+ *   카카오는 볼 수 없게 된 담아 둔 일정만 뺀다.
  *
  * 서버가 바꿔 줄 수 있는 것: 구글·네이버·카카오 연동, 회원 전용 구독 주소.
  * 서버가 못 바꾸는 것: 예전 공개 구독 주소(calendar.ics)로 아이폰에 구독해 둔 것 — 누가 구독했는지 알 수 없다.
@@ -71,7 +73,7 @@ public class MemberTypeCalendarSync {
         }
         try {
             CalendarLinkScope naver = naverMapper.findByUserId(userId);
-            if (naver != null) {
+            if (naver != null && (naver.studentOn() || naver.alumniOn())) {
                 boolean oldS = naver.studentOn(), oldA = naver.alumniOn();
                 naverMapper.updateScopes(userId, student, alumni);
                 if (toAlumni) {
@@ -84,7 +86,11 @@ public class MemberTypeCalendarSync {
         }
         try {
             KakaoCalendarLink kakao = kakaoMapper.findByUserId(userId);
-            if (kakao != null) {
+            if (kakao != null && !kakao.studentOn() && !kakao.alumniOn()) {
+                if (!toAlumni) {
+                    kakaoService.removeInvisible(kakao); // 받기 없이 연동만 — 스위치는 그대로, 담아 둔 동문회 전용 일정만 뺀다
+                }
+            } else if (kakao != null) {
                 boolean oldS = kakao.studentOn(), oldA = kakao.alumniOn();
                 kakaoMapper.updateScopes(userId, student, alumni);
                 if (toAlumni) {

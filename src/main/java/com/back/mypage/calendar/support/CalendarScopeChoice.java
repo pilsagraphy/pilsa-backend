@@ -37,6 +37,10 @@ public class CalendarScopeChoice {
      * 연동을 마친 직후 적을 스위치 값 — 고른 값이 있으면 그것(못 고르는 값은 바로잡아서), 없으면 새 연동만 기본값.
      * 재연동(이미 있던 행)인데 고른 값이 없으면 null — 지금 스위치를 그대로 둔다.
      *
+     * 네이버·카카오는 둘 다 끈 값도 그대로 적는다 — 달력의 '이 일정만 담기'가 자동 받기 없이 연동만 하고
+     * 그 일정 하나만 넣을 때 쓴다 (PM 2026-12-09). 전부 받고 싶으면 나중에 설정·구독 창에서 스위치를 켠다.
+     * 구글은 그 버튼이 연동을 쓰지 않으므로(구글 화면에서 추가) 예전대로 하나는 켠다.
+     *
      * @param link 방금 저장한 연동 (users 조인으로 신분이 채워진 것)
      */
     public boolean[] decide(String provider, com.back.mypage.calendar.dto.CalendarLinkScope link, boolean newlyLinked) {
@@ -45,12 +49,18 @@ public class CalendarScopeChoice {
             return newlyLinked ? com.back.mypage.calendar.dto.CalendarLinkScope.defaultsFor(link.getMemberType()) : null;
         }
         boolean alumni = choice[1] && link.canChooseAlumni();
+        if (LINK_ONLY_PROVIDERS.contains(provider)) {
+            return new boolean[]{choice[0], alumni};
+        }
         boolean student = choice[0] || !link.canChooseAlumni(); // 재학생은 재학생 일정 하나뿐
         if (!student && !alumni) {
             return com.back.mypage.calendar.dto.CalendarLinkScope.defaultsFor(link.getMemberType());
         }
         return new boolean[]{student, alumni};
     }
+
+    /** 받기 없이 연동만 할 수 있는 곳 — 달력의 '이 일정만 담기'가 연동 토큰으로 일정 하나를 넣는 네이버·카카오 */
+    private static final java.util.Set<String> LINK_ONLY_PROVIDERS = java.util.Set.of("naver", "kakao");
 
     /** 꺼내고 지운다. 없으면 null — {student, alumni} */
     public boolean[] consume(String provider, Long userId) {
