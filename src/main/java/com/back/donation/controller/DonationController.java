@@ -29,6 +29,8 @@ public class DonationController {
             description = """
                     명예의전당 페이지 진입 시 호출한다. 비로그인 열람 가능(SecurityConfig permitAll).
                     익명 후원이면 displayName 이 서버에서 "익명후원자"로 치환되어 내려간다.
+                    admissionYear 는 후원 회원의 입학년도(학번 앞 4자리)다 — 화면은 "17학번" 으로 쓴다.
+                    학번 전체는 공개하지 않는다. 익명·탈퇴·회원 미연결이면 null (2026-12-09).
 
                     ### 요청 예시
                     ```
@@ -44,7 +46,8 @@ public class DonationController {
                         "displayName": "홍길동", "affiliation": "13기",
                         "major": "컴퓨터공학과", "message": "응원합니다",
                         "donatedAt": "2026-02-20T10:00:00",
-                        "isAnonymous": false, "photoUrl": "/uploads/honor/uuid.png"
+                        "isAnonymous": false, "photoUrl": "/uploads/honor/uuid.png",
+                        "admissionYear": 2017
                       }
                     ]
                     ```
