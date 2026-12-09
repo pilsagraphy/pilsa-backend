@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.back.suggestion.mapper.SuggestionMapper">
+
+    <insert id="insertSuggestion" parameterType="com.back.suggestion.dto.SuggestionRow"
+            useGeneratedKeys="true" keyProperty="suggestionId" keyColumn="suggestion_id">
+        INSERT INTO suggestions (user_id, audience, category, title, content, status, state, created_at, updated_at)
+        VALUES (#{userId}, #{audience}, #{category}, #{title}, #{content}, 'RECEIVED', 'normal', NOW(), NOW())
+    </insert>
+
+    <!-- 회원·관리자 상세 공용. 작성자·답변자 이름은 users 조인 (탈퇴하면 '탈퇴한 회원') -->
+    <select id="findById" resultType="com.back.suggestion.dto.SuggestionRow">
+        SELECT s.suggestion_id   AS suggestionId,
+               s.user_id         AS userId,
+               u.name            AS authorName,
+               u.member_type     AS authorMemberType,
+               s.audience,
+               s.category,
+               s.title,
+               s.content,
+               s.status,
+               s.answer,
+               s.answered_by     AS answeredBy,
+               a.name            AS answeredByName,
+               s.answered_at     AS answeredAt,
+               s.state,
+               s.created_at      AS createdAt,
+               s.updated_at      AS updatedAt
+        FROM suggestions s
+        LEFT JOIN users u ON u.user_id = s.user_id
+        LEFT JOIN users a ON a.user_id = s.answered_by
+        WHERE s.suggestion_id = #{suggestionId}
+    </select>
+
+    <!-- 내 건의 목록 · 건수 공통 조건. 작성자 기준이라 신분이 바뀌어도(재학생 → 동문회) 내 글은 전부 나온다 -->
+    <sql id="mineWhere">
+        WHERE s.user_id = #{userId}
+          AND s.state = 'normal'
+        <if test="category != null">
+          AND s.category = #{category}
+        </if>
+        <if test="keyword != null">
+          AND (s.title LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
+               OR s.content LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\')
+        </if>
+    </sql>
+
+    <select id="findMine" resultType="com.back.suggestion.dto.SuggestionListItem">
+        SELECT s.suggestion_id   AS suggestionId,
+               s.audience,
+               s.category,
+               s.title,
+               s.status,
+               (s.answer IS NOT NULL AND s.answer &lt;&gt; '') AS hasAnswer,
+               EXISTS (SELECT 1 FROM suggestion_attachments a
+                       WHERE a.suggestion_id = s.suggestion_id AND a.usage_type = 'inline' AND a.state = 'normal') AS hasImage,
+               EXISTS (SELECT 1 FROM suggestion_attachments a
+                       WHERE a.suggestion_id = s.suggestion_id AND a.usage_type = 'attachment' AND a.state = 'normal') AS hasAttachment,
+               s.created_at      AS createdAt,
+               s.answered_at     AS answeredAt
+        FROM suggestions s
+        <include refid="mineWhere"/>
+        ORDER BY s.created_at DESC, s.suggestion_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countMine" resultType="int">
+        SELECT COUNT(*) FROM suggestions s
+        <include refid="mineWhere"/>
+    </select>
+
+    <!-- 이 쪽 건의를 맡는 관리자 = 같은 신분의 관리자. 레벨 3 도 자기 신분 쪽만 (PM 2026-12-09, 공지 알림과 다름) -->
+    <select id="findAdminIdsByAudience" resultType="long">
+        SELECT user_id
+        FROM users
+        WHERE is_deleted = 0
+          AND admin_level &gt;= 1
+          AND member_type = #{audience}
+    </select>
+
+</mapper>

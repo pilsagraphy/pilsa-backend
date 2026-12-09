@@ -157,9 +157,17 @@ public class BoardController {
                       "prevPost": {"postId": 159, "title": "이전 글 제목", "categoryName": "질문", "created": "2026-08-13T09:20:00"},
                       "nextPost": {"postId": 172, "title": "다음 글 제목", "categoryName": "일상", "created": "2026-08-14T15:40:00"},
                       "attachments": [{"attachmentId": 18, "originName": "파일.pdf", "fileUrl": "/api/user/files/18", "fileSize": 12345}],
-                      "attachmentCount": 1
+                      "attachmentCount": 1,
+                      "poll": {"pollId": 5, "question": "다음 정기모임 날짜", "allowMultiple": false, "isAnonymous": false,
+                               "allowAddOption": false, "canAddOption": false,
+                               "closed": false, "closedAt": null, "voterCount": 3, "myOptionIds": [12], "canClose": true,
+                               "options": [{"optionId": 12, "label": "금요일 저녁", "voteCount": 2, "voters": ["김재학", "박건희"]},
+                                           {"optionId": 13, "label": "토요일 오후", "voteCount": 1, "voters": ["이동문"]}]},
+                      "pollLocked": true
                     }
                     ```
+                    ※ poll: 투표가 없으면 null. 결과는 마감 전에도 보인다. voters 는 공개 투표만(익명이면 null).
+                      canClose = 글쓴이 + 마감 전. pollLocked = 표가 있어 글 수정에서 투표를 고칠 수 없음 (PM 2026-12-09)
                     ※ 익명글: authorName="익명", userId=null (관리자·작성자 본인 제외)
                     ※ prevPost/nextPost: **목록 정렬과 무관하게 작성일 순**으로 이 글의 바로 앞뒤 글입니다 —
                       prevPost=이 글보다 먼저 쓰인 글, nextPost=나중에 쓰인 글. 첫 글이면 prevPost, 마지막 글이면 nextPost 가 null.
@@ -242,7 +250,14 @@ public class BoardController {
                     attachmentIds: 31, 32            ← 선택, 에디터에서 선업로드한 파일 연결 (권장)
                     files: 자료.pdf, 사진.png         ← 선택, 이 요청에 함께 올리는 첨부(기존 방식, 계속 지원)
                     draftId: 7                       ← 선택, 임시저장에서 발행할 때만. 발행 성공 시 이 초안 자동 삭제 + 첨부 이관
+                    poll.question: 다음 정기모임 날짜   ← 선택, 투표 (PM 2026-12-09). 100자
+                    poll.options[0]: 금요일 저녁        ← 투표를 넣으면 2~10개, 각 100자, 중복 불가
+                    poll.options[1]: 토요일 오후
+                    poll.allowMultiple: false          ← 여러 개 고르기 (기본 false)
+                    poll.isAnonymous: false            ← 익명 투표 (기본 false = 고른 사람 이름이 보임)
+                    poll.allowAddOption: false         ← 선택지 추가 허용 (기본 false). 켜면 투표하는 사람도 .../poll/options 로 보탠다
                     ```
+                    투표는 어느 게시판에서나 쓸 수 있다 (게시판별 설정 없음). 투표하기·마감은 .../posts/{postId}/poll/** 로.
 
                     ### 파일 두 가지 방식
                     | | 선업로드 `attachmentIds` | 발행 동시 업로드 `files` |
@@ -296,7 +311,11 @@ public class BoardController {
                     deleteAttachmentIds: 18, 19         ← 삭제할 기존 첨부 id만
                     attachmentIds: 33                   ← 수정 중 새로 선업로드한 파일
                     files: 새파일.pdf                   ← 이 요청에 함께 올리는 첨부(기존 방식)
+                    poll.question · poll.options[i] …   ← 투표를 바꿀 때만 (안 보내면 그대로)
+                    removePoll: true                    ← 투표를 뺄 때만
                     ```
+                    투표는 표가 하나라도 생기면 바꾸거나 뺄 수 없다 — 409 {"message":"투표가 시작돼서 투표 내용은 고치거나 뺄 수 없어요."}
+                    관리자가 남의 글을 고쳐도 투표를 만든 사람은 글쓴이로 남는다(마감은 글쓴이만).
 
                     ### 본문 이미지 정리
                     수정 저장 시 **본문에서 지운 인라인 이미지는 서버가 함께 삭제**합니다(마크다운이 곧 기준).

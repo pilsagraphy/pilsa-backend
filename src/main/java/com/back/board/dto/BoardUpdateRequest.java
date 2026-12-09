@@ -1,5 +1,6 @@
 package com.back.board.dto;
 
+import com.back.poll.dto.PollRequest;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -57,4 +58,13 @@ public class BoardUpdateRequest {
     @Schema(description = "수정 중 새로 선업로드한 파일의 attachmentId 목록 (선택)",
             requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true)
     private List<Long> attachmentIds;
+
+    // 투표 바꾸기 (선택, PM 2026-12-09) — 보내면 기존 투표를 이것으로 바꾼다. 안 보내면 그대로 둔다.
+    // 표가 하나라도 생긴 투표는 바꾸거나 뺄 수 없다 (409)
+    @Schema(description = "투표 바꾸기 (선택). 보내지 않으면 기존 투표 유지. 표가 있으면 409",
+            requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true)
+    private PollRequest poll;
+
+    @Schema(description = "true 면 투표를 뺀다 (표가 있으면 409)", example = "false")
+    private Boolean removePoll;
 }

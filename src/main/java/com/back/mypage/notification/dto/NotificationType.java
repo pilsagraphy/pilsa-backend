@@ -18,7 +18,13 @@ public enum NotificationType {
     ADMIN_TASK("관리자 할 일이 있어요"),
     // 회원 구분(재학생 ↔ 동문회)이 바뀌었을 때 본인에게 — 연동 캘린더를 어떻게 바꿨는지 · 다시 구독해야 하는지 (PM 2026-11-30).
     // target_type 은 settings(마이페이지 설정). 다음 접속 때 프론트가 안 읽은 이 알림을 창으로 한 번 띄운다
-    MEMBER_TYPE("회원 구분이 바뀌었어요");
+    MEMBER_TYPE("회원 구분이 바뀌었어요"),
+    // 내 건의사항에 운영진 답변이 처음 달렸을 때 — 작성자에게 (PM 2026-12-09). target_type 'suggestion' → 건의사항 상세.
+    // 회원이 설정에서 끄거나 그 건의만 끌 수 있다 (notification_mutes target_type 'suggestion')
+    SUGGESTION_ANSWER("건의사항에 답변이 달렸어요"),
+    // 새 건의사항 접수 — 그 건의를 맡는 관리자에게 (PM 2026-12-09). 같은 신분의 관리자만 — 공지와 달리 레벨 3 도 자기 신분 쪽만.
+    // target_type 'admin_suggestion' → 관리자 건의사항 관리 상세
+    SUGGESTION_NEW("새 건의사항이 접수되었어요");
 
     private final String defaultTitle;
 

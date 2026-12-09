@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.back.admin.suggestion.mapper.AdminSuggestionMapper">
+
+    <!-- 목록·건수 공통 조건. 지운 건의(관리 레벨 3 이 지운 것)는 관리 화면에도 나오지 않는다 -->
+    <sql id="listCondition">
+        s.state = 'normal'
+        AND s.audience IN
+        <foreach collection="audiences" item="a" open="(" separator="," close=")">#{a}</foreach>
+        <if test="category != null">
+            AND s.category = #{category}
+        </if>
+        <if test="keyword != null">
+            AND (s.title   LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
+              OR s.content LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
+              OR u.name    LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\')
+        </if>
+    </sql>
+
+    <select id="findList" resultType="com.back.admin.suggestion.dto.AdminSuggestionListItem">
+        SELECT s.suggestion_id   AS suggestionId,
+               s.audience,
+               s.category,
+               s.title,
+               s.status,
+               u.name            AS authorName,
+               u.member_type     AS authorMemberType,
+               (SELECT COUNT(*) FROM suggestion_notes n
+                 WHERE n.suggestion_id = s.suggestion_id AND n.state = 'normal') AS noteCount,
+               (s.answer IS NOT NULL AND s.answer &lt;&gt; '') AS hasAnswer,
+               EXISTS (SELECT 1 FROM suggestion_attachments a
+                       WHERE a.suggestion_id = s.suggestion_id AND a.usage_type = 'inline' AND a.state = 'normal') AS hasImage,
+               EXISTS (SELECT 1 FROM suggestion_attachments a
+                       WHERE a.suggestion_id = s.suggestion_id AND a.usage_type = 'attachment' AND a.state = 'normal') AS hasAttachment,
+               s.created_at      AS createdAt,
+               s.updated_at      AS updatedAt
+        FROM suggestions s
+        LEFT JOIN users u ON u.user_id = s.user_id
+        WHERE <include refid="listCondition"/>
+        <if test="status != null">
+            AND s.status = #{status}
+        </if>
+        ORDER BY s.created_at DESC, s.suggestion_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countList" resultType="int">
+        SELECT COUNT(*)
+        FROM suggestions s
+        LEFT JOIN users u ON u.user_id = s.user_id
+        WHERE <include refid="listCondition"/>
+        <if test="status != null">
+            AND s.status = #{status}
+        </if>
+    </select>
+
+    <select id="countByStatus" resultType="map">
+        SELECT s.status AS status, COUNT(*) AS cnt
+        FROM suggestions s
+        LEFT JOIN users u ON u.user_id = s.user_id
+        WHERE <include refid="listCondition"/>
+        GROUP BY s.status
+    </select>
+
+    <!-- 진행 상태는 답변 전에만 바뀐다 (답변하면 '답변 완료'로 굳는다) -->
+    <update id="updateStatus">
+        UPDATE suggestions
+        SET status = #{status},
+            updated_at = NOW()
+        WHERE suggestion_id = #{suggestionId}
+          AND state = 'normal'
+          AND (answer IS NULL OR answer = '')
+    </update>
+
+    <!-- 답변은 한 번만 (PM 2026-12-09 "답변하면 관리자도 답변 수정 안 돼") — 등록과 함께 '답변 완료'.
+         이미 답변이 있으면 0행 → 서비스가 409 로 돌려준다 (두 관리자가 동시에 눌러도 하나만 남는다) -->
+    <update id="updateAnswer">
+        UPDATE suggestions
+        SET answer = #{answer},
+            answered_by = #{adminId},
+            answered_at = NOW(),
+            status = 'ANSWERED',
+            updated_at = NOW()
+        WHERE suggestion_id = #{suggestionId}
+          AND state = 'normal'
+          AND (answer IS NULL OR answer = '')
+    </update>
+
+    <!-- ============================================================ 관리자 의견 -->
+
+    <insert id="insertNote" parameterType="com.back.admin.suggestion.dto.SuggestionNoteRow"
+            useGeneratedKeys="true" keyProperty="noteId" keyColumn="note_id">
+        INSERT INTO suggestion_notes (suggestion_id, user_id, content, state, created_at)
+        VALUES (#{suggestionId}, #{userId}, #{content}, 'normal', NOW())
+    </insert>
+
+    <select id="findNotes" resultType="com.back.admin.suggestion.dto.SuggestionNoteResponse">
+        SELECT n.note_id     AS noteId,
+               n.user_id     AS authorId,
+               u.name        AS authorName,
+               n.content,
+               n.created_at  AS createdAt
+        FROM suggestion_notes n
+        LEFT JOIN users u ON u.user_id = n.user_id
+        WHERE n.suggestion_id = #{suggestionId}
+          AND n.state = 'normal'
+        ORDER BY n.created_at ASC, n.note_id ASC
+    </select>
+
+    <select id="countNoteInSuggestion" resultType="int">
+        SELECT COUNT(*)
+        FROM suggestion_notes
+        WHERE note_id = #{noteId}
+          AND suggestion_id = #{suggestionId}
+          AND state = 'normal'
+    </select>
+
+    <!-- ============================================================ 의견 첨부 -->
+
+    <insert id="insertFile" parameterType="com.back.admin.suggestion.dto.SuggestionFileRow"
+            useGeneratedKeys="true" keyProperty="fileId" keyColumn="file_id">
+        INSERT INTO suggestion_files (note_id, suggestion_id, file_name, file_url, content_type, file_size, is_image, created_at)
+        VALUES (#{noteId}, #{suggestionId}, #{fileName}, #{fileUrl}, #{contentType}, #{fileSize}, #{isImage}, NOW())
+    </insert>
+
+    <select id="findFilesBySuggestion" resultType="com.back.admin.suggestion.dto.SuggestionFileResponse">
+        SELECT f.file_id    AS fileId,
+               f.note_id    AS noteId,
+               f.file_name  AS fileName,
+               f.file_size  AS fileSize,
+               f.is_image   AS isImage,
+               CONCAT('/api/admin/suggestions/files/', f.file_id) AS url
+        FROM suggestion_files f
+        JOIN suggestion_notes n ON n.note_id = f.note_id
+        WHERE f.suggestion_id = #{suggestionId}
+          AND n.state = 'normal'
+        ORDER BY f.file_id ASC
+    </select>
+
+    <select id="findFileRow" resultType="com.back.admin.suggestion.dto.SuggestionFileRow">
+        SELECT f.file_id       AS fileId,
+               f.note_id       AS noteId,
+               f.suggestion_id AS suggestionId,
+               f.file_name     AS fileName,
+               f.file_url      AS fileUrl,
+               f.content_type  AS contentType,
+               f.file_size     AS fileSize,
+               f.is_image      AS isImage,
+               s.audience,
+               n.state         AS noteState,
+               s.state         AS suggestionState
+        FROM suggestion_files f
+        JOIN suggestion_notes n ON n.note_id = f.note_id
+        JOIN suggestions s ON s.suggestion_id = f.suggestion_id
+        WHERE f.file_id = #{fileId}
+    </select>
+
+    <!-- 건의 삭제 (관리 레벨 3, 소프트) — 누가 언제 지웠는지 남긴다 -->
+    <update id="updateAudience">
+        UPDATE suggestions
+        SET audience = #{to},
+            updated_at = NOW()
+        WHERE suggestion_id = #{suggestionId}
+          AND state = 'normal'
+          AND audience = #{from}
+          AND (answer IS NULL OR answer = '')
+    </update>
+
+    <update id="softDeleteSuggestion">
+        UPDATE suggestions
+        SET state = 'deleted',
+            deleted_by = #{adminId},
+            deleted_at = NOW(),
+            updated_at = NOW()
+        WHERE suggestion_id = #{suggestionId}
+          AND state = 'normal'
+    </update>
+
+</mapper>

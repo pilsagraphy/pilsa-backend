@@ -17,10 +17,10 @@ import java.util.Set;
 /**
  * 회원이 직접 정하는 알림 수신 범위 (PM 2026-10-10).
  *
- *  - 유형 스위치: 마이페이지 설정에서 댓글 / 답글 / 중요 글 / 일정 을 켜고 끈다. 관리자 알림 설정(policy_settings notify_*)과
- *    같은 네 종류이고, 관리자가 끈 유형은 회원 설정과 무관하게 아무에게도 가지 않는다 ({@link NotificationPublisher}).
- *  - 대상별 끄기: 내 글의 댓글 알림(post), 내 댓글의 답글 알림(comment)을 그 건만 끈다. 판정은 발행 호출부(BoardServiceImpl)가 한다 —
- *    publish() 는 "이동 대상" 만 받아서 어느 댓글에 달린 답글인지 모른다.
+ *  - 유형 스위치: 마이페이지 설정에서 댓글 / 답글 / 중요 글 / 일정 / 건의사항 답변 을 켜고 끈다. 관리자에게는 새 건의사항도 있다
+ *    (PM 2026-12-09). 관리자가 끈 유형은 회원 설정과 무관하게 아무에게도 가지 않는다 ({@link NotificationPublisher}).
+ *  - 대상별 끄기: 내 글의 댓글 알림(post), 내 댓글의 답글 알림(comment), 내 건의의 답변 알림(suggestion)을 그 건만 끈다.
+ *    판정은 발행 호출부(BoardServiceImpl · AdminSuggestionService)가 한다 — publish() 는 "이동 대상" 만 받아서 어느 댓글에 달린 답글인지 모른다.
  *
  * 행이 없으면 받는다. 그래서 설정을 안 만진 회원은 지금까지와 똑같이 모든 알림을 받는다.
  */
@@ -31,9 +31,13 @@ public class NotificationPreferenceService {
 
     /** 회원이 고를 수 있는 유형 — 신고 처리·제재 알림은 끌 수 없다 (운영 통지) */
     public static final List<NotificationType> USER_TYPES =
-            List.of(NotificationType.COMMENT, NotificationType.REPLY, NotificationType.PINNED_POST, NotificationType.EVENT);
+            List.of(NotificationType.COMMENT, NotificationType.REPLY, NotificationType.PINNED_POST, NotificationType.EVENT,
+                    NotificationType.SUGGESTION_ANSWER, NotificationType.SUGGESTION_NEW);
 
-    private static final Set<String> MUTE_TARGETS = Set.of("post", "comment");
+    /** 관리자만 받는 유형 — 일반 회원의 설정 목록에는 넣지 않는다 */
+    public static final Set<NotificationType> ADMIN_ONLY_TYPES = Set.of(NotificationType.SUGGESTION_NEW);
+
+    private static final Set<String> MUTE_TARGETS = Set.of("post", "comment", "suggestion");
 
     private final NotificationPreferenceMapper mapper;
 
@@ -48,12 +52,14 @@ public class NotificationPreferenceService {
         return mapper.existsMute(userId, targetType, targetId);
     }
 
-    /** 내 설정 — { COMMENT: true, REPLY: true, PINNED_POST: false, EVENT: true } */
+    /** 내 설정 — { COMMENT: true, REPLY: true, PINNED_POST: false, EVENT: true, SUGGESTION_ANSWER: true } (관리자는 SUGGESTION_NEW 까지) */
     public Map<String, Boolean> mySettings() {
         Long userId = AuthUtils.currentUserId();
+        boolean admin = AuthUtils.isAdmin();
         Set<String> disabled = Set.copyOf(mapper.findDisabledTypes(userId));
         Map<String, Boolean> result = new LinkedHashMap<>();
         for (NotificationType type : USER_TYPES) {
+            if (!admin && ADMIN_ONLY_TYPES.contains(type)) continue;
             result.put(type.name(), !disabled.contains(type.name()));
         }
         return result;
@@ -92,7 +98,7 @@ public class NotificationPreferenceService {
 
     private static void requireMuteTarget(String targetType, Long targetId) {
         if (targetType == null || !MUTE_TARGETS.contains(targetType) || targetId == null) {
-            throw new BaseException("targetType 은 post 또는 comment, targetId 는 필수입니다.", HttpStatus.BAD_REQUEST);
+            throw new BaseException("targetType 은 post · comment · suggestion 중 하나, targetId 는 필수입니다.", HttpStatus.BAD_REQUEST);
         }
     }
 }

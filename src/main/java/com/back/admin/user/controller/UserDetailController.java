@@ -102,7 +102,10 @@ public class UserDetailController {
 
         Set<String> disabled = Set.copyOf(preferenceMapper.findDisabledTypes(userId));
         Map<String, Boolean> settings = new LinkedHashMap<>();
+        boolean memberIsAdmin = res.getAdminLevel() != null && res.getAdminLevel() >= 1;
         for (NotificationType type : NotificationPreferenceService.USER_TYPES) {
+            // 새 건의사항 알림은 관리자만 받는다 — 일반 회원 상세에는 넣지 않는다 (마이페이지 설정과 같은 규칙)
+            if (!memberIsAdmin && NotificationPreferenceService.ADMIN_ONLY_TYPES.contains(type)) continue;
             settings.put(type.name(), !disabled.contains(type.name()));
         }
         res.setNotificationSettings(settings);

@@ -12,6 +12,8 @@ import com.back.global.util.PageUtils;
 import com.back.mypage.notification.dto.NotificationType;
 import com.back.mypage.notification.dto.NotifyTarget;
 import com.back.mypage.notification.service.NotificationPublisher;
+import com.back.poll.dto.PollRequest;
+import com.back.poll.service.PollService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -50,6 +52,7 @@ public class BoardServiceImpl implements BoardService {
     private final com.back.mypage.notification.mapper.NotificationMapper notificationMapper;
     // 발행 연동(초안 확인·삭제)용 — 첨부 소유 이전은 AttachmentService 가 담당한다
     private final DraftMapper draftMapper;
+    private final PollService pollService;
 
     /**
      * 게시판 카테고리 목록 (카테고리 미사용 게시판은 빈 목록).
@@ -154,6 +157,9 @@ public class BoardServiceImpl implements BoardService {
         // 댓글 본문은 상세에 싣지 않는다 (별도 API). 화면 헤더용 개수만 채운다
         detail.setCommentCount(boardMapper.countCommentsByPostId(postId));
         detail.setIsLiked(boardMapper.existsLikeByPostIdAndUserId(postId, currentUserId));
+        // 투표 (PM 2026-12-09) — 결과는 마감 전에도 보인다. 만든 사람(글쓴이)을 따로 싣지 않아 익명 글의 작성자가 드러나지 않는다
+        detail.setPoll(pollService.find(PollService.TARGET_POST, postId, currentUserId));
+        detail.setPollLocked(detail.getPoll() != null && detail.getPoll().getVoterCount() > 0);
 
         // 익명 글 작성자 마스킹 — 마스킹은 서버 책임 (프론트 마스킹은 API 직접 호출로 우회된다)
         // 이름은 작성자 본인 화면에서도 '익명'으로 보인다 — 익명으로 썼는데 실명이 뜨면 익명의 의미가 없다.
@@ -244,11 +250,16 @@ public class BoardServiceImpl implements BoardService {
         Long userId = AuthUtils.currentUserId();
 
         applyWritePolicy(policy, request);
+        // 투표는 글을 만들기 전에 검사한다 — 파일까지 저장한 뒤에 400 이 나면 롤백 보상에 기대게 된다
+        PollRequest poll = pollService.normalize(request.getPoll());
         boolean pinned = resolvePinned(policy, request.getCategoryId());
         // 알림 대상은 글을 만들기 전에 판정한다 — 못 보내는 대상이면 403 으로 돌려보내고 글도 남기지 않는다
         String notifyTarget = pinned ? resolveNotifyTarget(policy, request.getNotifyTarget(), request.getNotify(), true) : null;
 
         boardMapper.insertPost(request, userId, boardId, pinned);
+        if (poll != null) {
+            pollService.create(PollService.TARGET_POST, request.getPostId(), userId, poll);
+        }
         saveAttachments(policy, userId, request.getPostId(), request.getFiles());
 
         // 선업로드 연결·초안 이관은 게시판이 파일 업로드를 허용할 때만 — 다른 게시판에서 올린
@@ -383,6 +394,10 @@ public class BoardServiceImpl implements BoardService {
                 ? resolveNotifyTarget(policy, request.getNotifyTarget(), request.getNotify(), newlyPinned)
                 : null;
 
+        // 투표 바꾸기도 저장 전에 검사한다. 표가 생긴 투표는 바꾸거나 뺄 수 없다 (409)
+        boolean removePoll = Boolean.TRUE.equals(request.getRemovePoll());
+        PollRequest poll = removePoll ? null : pollService.normalize(request.getPoll());
+
         // 고치기 전 문장을 남긴다 (신고·조치 검토용). 실패해도 수정은 진행된다
         contentRevisionService.snapshot("post", postId, ContentRevisionService.TRIGGER_EDIT, currentUserId);
 
@@ -390,6 +405,12 @@ public class BoardServiceImpl implements BoardService {
         if (updated == 0) {
             // state != normal (블라인드/삭제) 이거나 존재하지 않는 글
             throw new BoardException("수정할 수 없는 게시글입니다.", HttpStatus.NOT_FOUND);
+        }
+        // 투표: 빼기 / 바꾸기 / (안 보냈으면) 그대로. 관리자가 남의 글을 고쳐도 투표를 만든 사람은 글쓴이다 — 마감은 글쓴이만
+        if (removePoll) {
+            pollService.remove(PollService.TARGET_POST, postId);
+        } else if (poll != null) {
+            pollService.replace(PollService.TARGET_POST, postId, authorId, poll);
         }
         if (notifyTarget != null) {
             notifyPinnedPost(notifyTarget, postId, boardId, authorId, !newlyPinned);

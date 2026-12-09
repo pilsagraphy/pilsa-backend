@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.back.suggestion.mapper.SuggestionAttachmentMapper">
+
+    <sql id="rowColumns">
+        a.attachment_id AS attachmentId,
+        a.suggestion_id AS suggestionId,
+        a.uploader_id   AS uploaderId,
+        a.usage_type    AS usageType,
+        a.file_name     AS fileName,
+        a.file_url      AS fileUrl,
+        a.content_type  AS contentType,
+        a.file_size     AS fileSize,
+        a.is_image      AS isImage,
+        a.state,
+        a.created_at    AS createdAt
+    </sql>
+
+    <insert id="insertPending" parameterType="com.back.suggestion.dto.SuggestionAttachmentRow"
+            useGeneratedKeys="true" keyProperty="attachmentId" keyColumn="attachment_id">
+        INSERT INTO suggestion_attachments
+            (suggestion_id, uploader_id, usage_type, file_name, file_url, content_type, file_size, is_image, state, created_at)
+        VALUES (NULL, #{uploaderId}, #{usageType}, #{fileName}, #{fileUrl}, #{contentType}, #{fileSize}, #{isImage}, 'normal', NOW())
+    </insert>
+
+    <select id="findRow" resultType="com.back.suggestion.dto.SuggestionAttachmentRow">
+        SELECT <include refid="rowColumns"/>,
+               s.user_id  AS suggestionUserId,
+               s.audience AS audience,
+               s.state    AS suggestionState
+        FROM suggestion_attachments a
+        LEFT JOIN suggestions s ON s.suggestion_id = a.suggestion_id
+        WHERE a.attachment_id = #{attachmentId}
+    </select>
+
+    <update id="linkToSuggestion">
+        UPDATE suggestion_attachments
+        SET suggestion_id = #{suggestionId}
+        WHERE uploader_id = #{uploaderId}
+          AND suggestion_id IS NULL
+          AND state = 'normal'
+          AND attachment_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+    <select id="findAttachments" resultType="com.back.suggestion.dto.SuggestionAttachmentResponse">
+        SELECT attachment_id AS attachmentId,
+               file_name     AS originName,
+               file_size     AS fileSize,
+               is_image      AS isImage,
+               CONCAT('/api/user/suggestions/files/', attachment_id) AS url
+        FROM suggestion_attachments
+        WHERE suggestion_id = #{suggestionId}
+          AND usage_type = 'attachment'
+          AND state = 'normal'
+        ORDER BY attachment_id
+    </select>
+
+    <select id="findExpiredPending" resultType="com.back.suggestion.dto.SuggestionAttachmentRow">
+        SELECT <include refid="rowColumns"/>
+        FROM suggestion_attachments a
+        WHERE a.suggestion_id IS NULL
+          AND a.created_at &lt; NOW() - INTERVAL #{hours} HOUR
+    </select>
+
+    <delete id="deletePendingByIds">
+        DELETE FROM suggestion_attachments
+        WHERE suggestion_id IS NULL
+          AND attachment_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+
+    <select id="findExistingIds" resultType="long">
+        SELECT attachment_id FROM suggestion_attachments
+        WHERE attachment_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <select id="findPolicySetting" resultType="string">
+        SELECT setting_value FROM policy_settings WHERE code = #{code}
+    </select>
+
+</mapper>

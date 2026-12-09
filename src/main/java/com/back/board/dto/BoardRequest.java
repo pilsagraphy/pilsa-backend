@@ -1,5 +1,6 @@
 package com.back.board.dto;
 
+import com.back.poll.dto.PollRequest;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -59,6 +60,12 @@ public class BoardRequest {
     @Schema(description = "선업로드한 파일의 attachmentId 목록 (선택). 에디터에서 미리 올린 이미지·첨부를 이 글에 연결",
             requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true)
     private List<Long> attachmentIds;
+
+    // 투표 (선택, PM 2026-12-09) — multipart 키 poll.question · poll.options[0..9] · poll.allowMultiple · poll.isAnonymous.
+    // 하나도 안 보내면 null(투표 없음). 게시판마다 켜고 끄는 설정은 없다 — 어느 게시판이든 쓸 수 있다
+    @Schema(description = "투표 (선택). poll.question · poll.options[i] · poll.allowMultiple · poll.isAnonymous",
+            requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true)
+    private PollRequest poll;
 
     @Schema(description = "[서버 내부용] DB 저장 후 생성된 게시글 ID. 요청 시 입력 불필요", hidden = true)
     private Long postId;

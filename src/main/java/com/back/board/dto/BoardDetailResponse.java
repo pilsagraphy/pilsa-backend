@@ -1,5 +1,6 @@
 package com.back.board.dto;
 
+import com.back.poll.dto.PollResponse;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
 import lombok.Setter;
@@ -51,4 +52,10 @@ public class BoardDetailResponse {
     private Long prevPostId;
     @JsonIgnore
     private Long nextPostId;
+
+    // 투표 (PM 2026-12-09) — 없으면 null. 결과는 마감 전에도 보이고, 공개 투표면 고른 사람 이름도 실린다
+    private PollResponse poll;
+
+    // 글 수정 화면용 — 표가 하나라도 있으면 투표 내용(제목·선택지·방식)을 고칠 수 없다
+    private Boolean pollLocked;
 }

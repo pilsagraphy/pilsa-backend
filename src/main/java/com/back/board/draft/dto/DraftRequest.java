@@ -1,5 +1,7 @@
 package com.back.board.draft.dto;
 
+import com.back.poll.dto.PollRequest;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
 import lombok.Setter;
@@ -47,6 +49,16 @@ public class DraftRequest {
 
     @Schema(description = "[서버 내부용] DB 저장 후 생성된 임시저장 ID. 요청 시 입력 불필요", hidden = true)
     private Long draftId;
+
+    // 작성 중인 투표 (선택, PM 2026-12-09). 초안이라 검사하지 않고 그대로 보존한다 — 검사는 발행 때
+    @Schema(description = "작성 중인 투표 (선택). 검사 없이 그대로 보존, 발행 때 검사",
+            requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true)
+    private PollRequest poll;
+
+    // [서버 내부용] poll 을 JSON 으로 바꾼 값 (drafts.poll_json)
+    @JsonIgnore
+    @Schema(hidden = true)
+    private String pollJson;
 
     // 제목·본문이 모두 비었는가 (양쪽 공백/누락이면 저장 거부).
     // boolean getter 라 Jackson 이 'empty' 프로퍼티로 오인해 Swagger 요청 스키마에 노출되므로 숨긴다

@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.back.poll.mapper.PollMapper">
+
+    <sql id="pollColumns">
+        poll_id        AS pollId,
+        target_type    AS targetType,
+        target_id      AS targetId,
+        user_id        AS userId,
+        question,
+        allow_multiple AS allowMultiple,
+        is_anonymous   AS isAnonymous,
+        allow_add_option AS allowAddOption,
+        closed_at      AS closedAt,
+        state
+    </sql>
+
+    <insert id="insertPoll" parameterType="com.back.poll.dto.PollRow"
+            useGeneratedKeys="true" keyProperty="pollId" keyColumn="poll_id">
+        INSERT INTO polls (target_type, target_id, user_id, question, allow_multiple, is_anonymous, allow_add_option, state, created_at)
+        VALUES (#{targetType}, #{targetId}, #{userId}, #{question}, #{allowMultiple}, #{isAnonymous}, #{allowAddOption}, 'normal', NOW())
+    </insert>
+
+    <insert id="insertOption">
+        INSERT INTO poll_options (poll_id, label, sort_order, user_id)
+        VALUES (#{pollId}, #{label}, #{sortOrder}, #{userId})
+    </insert>
+
+    <select id="findActiveByTarget" resultType="com.back.poll.dto.PollRow">
+        SELECT <include refid="pollColumns"/>
+        FROM polls
+        WHERE target_type = #{targetType}
+          AND target_id = #{targetId}
+          AND state = 'normal'
+        ORDER BY poll_id DESC
+        LIMIT 1
+    </select>
+
+    <select id="findActiveByTargets" resultType="com.back.poll.dto.PollRow">
+        SELECT <include refid="pollColumns"/>
+        FROM polls
+        WHERE target_type = #{targetType}
+          AND state = 'normal'
+          AND target_id IN
+        <foreach collection="targetIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <select id="lockPoll" resultType="com.back.poll.dto.PollRow">
+        SELECT <include refid="pollColumns"/>
+        FROM polls
+        WHERE poll_id = #{pollId}
+        FOR UPDATE
+    </select>
+
+    <select id="findOptions" resultType="com.back.poll.dto.PollOptionRow">
+        SELECT option_id AS optionId, poll_id AS pollId, label
+        FROM poll_options
+        WHERE poll_id IN
+        <foreach collection="pollIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY poll_id, sort_order, option_id
+    </select>
+
+    <select id="findVotes" resultType="com.back.poll.dto.PollVoteRow">
+        SELECT v.poll_id   AS pollId,
+               v.option_id AS optionId,
+               v.user_id   AS userId,
+               u.name      AS name
+        FROM poll_votes v
+        JOIN users u ON u.user_id = v.user_id
+        WHERE v.poll_id IN
+        <foreach collection="pollIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY v.created_at, v.option_id, v.user_id
+    </select>
+
+    <select id="countVotes" resultType="int">
+        SELECT COUNT(*) FROM poll_votes WHERE poll_id = #{pollId}
+    </select>
+
+    <delete id="deleteMyVotes">
+        DELETE FROM poll_votes
+        WHERE poll_id = #{pollId}
+          AND user_id = #{userId}
+    </delete>
+
+    <insert id="insertVote">
+        INSERT INTO poll_votes (poll_id, option_id, user_id, created_at)
+        VALUES (#{pollId}, #{optionId}, #{userId}, NOW())
+    </insert>
+
+    <update id="closePoll">
+        UPDATE polls
+        SET closed_at = NOW()
+        WHERE poll_id = #{pollId}
+          AND closed_at IS NULL
+          AND state = 'normal'
+    </update>
+
+    <update id="softDeletePoll">
+        UPDATE polls
+        SET state = 'deleted'
+        WHERE poll_id = #{pollId}
+          AND state = 'normal'
+    </update>
+
+</mapper>
