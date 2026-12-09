@@ -270,6 +270,34 @@ public class KakaoCalendarService {
         return removed;
     }
 
+    /**
+     * 달력의 '이 일정만 담기' — 받기 스위치와 상관없이 이 일정 하나를 톡캘린더에 넣는다 (PM 2026-12-09). 동기.
+     * 매핑을 남기므로 나중에 스위치를 켜도 두 번 들어가지 않고, 관리자가 일정을 지우면 같이 지워진다.
+     *
+     * @return 넣었으면 true, 이미 들어가 있거나(넣은 기록) 스위치로 받는 중이면 false
+     */
+    public boolean addOne(Long userId, Long eventId) {
+        KakaoCalendarLink link = mapper.findByUserId(userId);
+        if (link == null) throw new GoogleIntegrationException("연동된 톡캘린더가 없습니다.", HttpStatus.NOT_FOUND);
+        EventCalendarRow event = eventSource.findEventForSync(eventId);
+        if (event == null || !link.canSee(event.getAudience())) {
+            throw new GoogleIntegrationException("일정을 찾을 수 없습니다.", HttpStatus.NOT_FOUND);
+        }
+        UserCalendarEvent existing = mapper.findMapping(userId, eventId);
+        if (existing != null && UserCalendarEvent.SYNCED.equals(existing.getSyncStatus())) return false;
+        // 스위치로 받는 일정이 아직 들어가는 중(대기·재시도)이면 그쪽에 맡긴다 — 여기서 또 넣으면 두 번 들어간다
+        if (existing != null && !UserCalendarEvent.DELETED.equals(existing.getSyncStatus()) && link.wants(event.getAudience())) {
+            return false;
+        }
+        // 지운 기록(DELETED)의 톡캘린더 일정은 이미 없다 — 고치지 말고 새로 만든다
+        UserCalendarEvent base = existing != null && UserCalendarEvent.DELETED.equals(existing.getSyncStatus()) ? null : existing;
+        if (!syncOne(link, event, base)) {
+            throw new GoogleIntegrationException("톡캘린더에 넣지 못했어요. 잠시 뒤 다시 시도해 주세요.", HttpStatus.BAD_GATEWAY);
+        }
+        log.info("톡캘린더 일정 하나 담기 - userId={}, eventId={}", userId, eventId);
+        return true;
+    }
+
     // ─────────────────────── 내부 ───────────────────────
 
     private void syncIfAbsent(KakaoCalendarLink link, EventCalendarRow event) {
