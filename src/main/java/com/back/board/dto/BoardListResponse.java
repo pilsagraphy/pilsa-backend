@@ -24,5 +24,6 @@ public class BoardListResponse {
     private Boolean isPinned;
     private Boolean isAnonymous;   // 익명글이면 authorName은 SQL에서 이미 '익명'으로 마스킹되어 내려간다
     private boolean hasAttachment;
+    private boolean hasImage;      // 본문에 이미지가 있는가 (제목 옆 이미지 아이콘, PM 2026-12-09)
     private LocalDateTime created;
 }

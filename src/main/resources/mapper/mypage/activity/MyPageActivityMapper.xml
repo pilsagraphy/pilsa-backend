@@ -27,7 +27,9 @@
             (SELECT COUNT(*) FROM post_likes pl WHERE pl.post_id = p.post_id) AS likeCount,
             (SELECT COUNT(*) FROM comments cm WHERE cm.post_id = p.post_id AND cm.state = 'normal') AS commentCount,
             EXISTS (SELECT 1 FROM attachments a
-                     WHERE a.post_id = p.post_id AND a.state = 'normal' AND a.usage_type = 'attachment') AS hasAttachment
+                     WHERE a.post_id = p.post_id AND a.state = 'normal' AND a.usage_type = 'attachment') AS hasAttachment,
+            EXISTS (SELECT 1 FROM attachments a
+                     WHERE a.post_id = p.post_id AND a.state = 'normal' AND a.usage_type = 'inline') AS hasImage
         FROM posts p
         LEFT JOIN categories c ON c.category_id = p.category_id AND c.is_active = 1
         INNER JOIN boards b ON p.board_id = b.board_id
@@ -123,7 +125,9 @@
             (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.post_id) AS likeCount,
             (SELECT COUNT(*) FROM comments cm WHERE cm.post_id = p.post_id AND cm.state = 'normal') AS commentCount,
             EXISTS (SELECT 1 FROM attachments a
-                     WHERE a.post_id = p.post_id AND a.state = 'normal' AND a.usage_type = 'attachment') AS hasAttachment
+                     WHERE a.post_id = p.post_id AND a.state = 'normal' AND a.usage_type = 'attachment') AS hasAttachment,
+            EXISTS (SELECT 1 FROM attachments a
+                     WHERE a.post_id = p.post_id AND a.state = 'normal' AND a.usage_type = 'inline') AS hasImage
         FROM post_likes pl
         INNER JOIN posts p  ON pl.post_id = p.post_id
         LEFT JOIN categories c ON c.category_id = p.category_id AND c.is_active = 1
