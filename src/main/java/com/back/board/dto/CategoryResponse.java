@@ -15,4 +15,7 @@ public class CategoryResponse {
     private Long categoryId;
     private String name;   // 화면 표시 이름 (자랑/정보/질문/일상/모임/중요)
     private String code;   // 고유 코드. PINNED 이면 선택 시 상단 고정(is_pinned) 처리되는 카테고리
+    // 관리자가 이 카테고리로 글을 올릴 때 알림 보낼지 고를 수 있는가 — '중요'(PINNED)는 늘 true,
+    // 그 밖에는 categories.allow_notify=1 인 것 (예: 동문회 공지 '회보', PM 2026-12-22)
+    private Boolean notifiable;
 }
