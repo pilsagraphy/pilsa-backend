@@ -1,5 +1,6 @@
 package com.back.board.poll.service;
 
+import com.back.board.dto.PostViewer;
 import com.back.board.exception.BoardException;
 import com.back.board.mapper.BoardMapper;
 import com.back.board.service.BoardPolicyService;
@@ -47,7 +48,8 @@ public class PostPollService {
 
     private void requireVisiblePost(Long boardId, Long postId) {
         boardPolicyService.requireReadable(boardId);
-        if (!"normal".equals(boardMapper.findPostStateInBoard(postId, boardId))) {
+        // 글별 공개 범위상 못 보는 글의 투표도 없는 글과 같게 다룬다
+        if (!boardMapper.existsNormalPostInBoard(postId, boardId, PostViewer.current())) {
             throw new BoardException("존재하지 않는 게시글입니다.", HttpStatus.NOT_FOUND);
         }
     }

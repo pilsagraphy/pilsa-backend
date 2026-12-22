@@ -14,13 +14,17 @@ public interface UserMapper {
     // 회원 전체 목록 조회 (검색, 정렬, 페이지네이션 포함)
     List<UserListResponse> findUsers(
             @Param("keyword") String keyword,
+            @Param("memberType") String memberType,
+            @Param("adminLevel") Integer adminLevel,
             @Param("sort") String sort,
             @Param("offset") int offset,
             @Param("size") int size
     );
 
     // 회원 총 개수 조회 (페이지 계산용, 검색 조건 반영)
-    long countUsers(@Param("keyword") String keyword);
+    long countUsers(@Param("keyword") String keyword,
+                    @Param("memberType") String memberType,
+                    @Param("adminLevel") Integer adminLevel);
 
     // 활성(미탈퇴) 회원 존재 여부 - 수정 대상 확인용
     boolean existsActiveUser(@Param("userId") Long userId);

@@ -20,4 +20,5 @@ public class AdminBoardResponse {
     private Long defaultCategoryId;
     private Boolean allowAnonymous;
     private Boolean allowPrivateComment;
+    private Boolean allowPostScope;   // 글별 공개 범위 선택 허용 (저장된 설정값 그대로)
 }

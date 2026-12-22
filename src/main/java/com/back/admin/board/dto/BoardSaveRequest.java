@@ -24,4 +24,5 @@ public class BoardSaveRequest {
     private Long defaultCategoryId;       // 카테고리 기본값
     private Boolean allowAnonymous;       // 익명 작성 허용
     private Boolean allowPrivateComment;  // 비밀댓글 허용
+    private Boolean allowPostScope;       // 글별 공개 범위(전체/재학생/동문회) 선택 허용 — readScope=MEMBER 게시판에서만 동작
 }

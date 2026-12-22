@@ -21,4 +21,5 @@ public class BoardSummaryResponse {
     private Boolean categoryMode;     // 카테고리 선택 UI 노출 여부
     private Boolean allowAnonymous;   // 익명 체크박스 노출 여부
     private Boolean allowPrivateComment; // 비밀댓글 체크박스 노출 여부
+    private Boolean allowPostScope;   // 글별 공개 범위 선택·필터 UI 노출 여부 (MEMBER 게시판에서만 true)
 }

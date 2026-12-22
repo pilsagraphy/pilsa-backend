@@ -59,7 +59,8 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public UserPageResponse getUsers(int page, int size, String keyword, String sort) {
+    public UserPageResponse getUsers(int page, int size, String keyword, String sort,
+                                     String memberType, Integer adminLevel) {
         checkAdminRole();
 
         if (page < 1) {
@@ -69,13 +70,22 @@ public class UserServiceImpl implements UserService {
             throw new UserException("페이지 크기는 1 이상이어야 합니다.", HttpStatus.BAD_REQUEST);
         }
 
-        long totalCount = userMapper.countUsers(keyword);
+        // 필터: 빈 값은 "전체". 값이 있으면 수정 API 와 같은 기준으로 검증한다
+        memberType = (memberType == null || memberType.isBlank()) ? null : memberType.trim().toUpperCase();
+        if (memberType != null && !ALLOWED_MEMBER_TYPES.contains(memberType)) {
+            throw new UserException("유효하지 않은 회원 구분 값입니다. (STUDENT/ALUMNI)", HttpStatus.BAD_REQUEST);
+        }
+        if (adminLevel != null && (adminLevel < 0 || adminLevel > 3)) {
+            throw new UserException("관리 권한 레벨은 0~3 이어야 합니다.", HttpStatus.BAD_REQUEST);
+        }
+
+        long totalCount = userMapper.countUsers(keyword, memberType, adminLevel);
         int totalPages = (int) Math.ceil((double) totalCount / size);
 
         // 검색 결과가 없으면(회원 0명) 빈 목록을 그대로 반환 - 관리자 화면이므로 에러로 막지 않음
         List<UserListResponse> users = totalCount == 0
                 ? List.of()
-                : userMapper.findUsers(keyword, sort, PageUtils.offset(page, size), size);
+                : userMapper.findUsers(keyword, memberType, adminLevel, sort, PageUtils.offset(page, size), size);
 
         UserPageResponse response = new UserPageResponse();
         response.setTotalPages(totalPages);

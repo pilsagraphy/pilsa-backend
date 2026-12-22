@@ -2,9 +2,15 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.back.admin.user.mapper.UserMapper">
 
-    <!-- 검색 조건 (ID / 이름 / 학번 / 이메일) - 목록/카운트 공통 -->
+    <!-- 검색 조건 (ID / 이름 / 학번 / 이메일) + 필터(신분 / 관리 레벨) - 목록/카운트 공통 -->
     <sql id="searchCondition">
         AND u.is_deleted = 0
+        <if test="memberType != null">
+            AND u.member_type = #{memberType}
+        </if>
+        <if test="adminLevel != null">
+            AND u.admin_level = #{adminLevel}
+        </if>
         <if test="keyword != null and keyword != ''">
             AND (u.login_id   LIKE CONCAT('%', #{keyword}, '%')
               OR u.name       LIKE CONCAT('%', #{keyword}, '%')

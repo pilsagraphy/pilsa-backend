@@ -17,7 +17,8 @@ public interface BoardService {
     List<BoardTopPostResponse> getTopPosts(Long boardId, int num);
 
     // 전체 조회
-    BoardPageResponse getPostList(Long boardId, int page, int size, Long categoryId, String keyword, String sort);
+    BoardPageResponse getPostList(Long boardId, int page, int size, Long categoryId, String keyword, String sort,
+                                  String readScope);
 
     // 단일글 상세 조회 (댓글 미포함 — 댓글은 getComments 로 따로 조회)
     BoardDetailResponse getPostDetail(Long boardId, Long postId);

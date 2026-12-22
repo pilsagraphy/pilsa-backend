@@ -9,7 +9,7 @@ import com.back.admin.user.dto.UserUpdateRequest;
 public interface UserService {
 
     // 회원 전체 목록 조회 (검색, 정렬, 페이지네이션)
-    UserPageResponse getUsers(int page, int size, String keyword, String sort);
+    UserPageResponse getUsers(int page, int size, String keyword, String sort, String memberType, Integer adminLevel);
 
     // 회원 정보 수정 (이름/전화/학번/이메일/재학상태/권한)
     UserResponse updateUser(Long userId, UserUpdateRequest request);

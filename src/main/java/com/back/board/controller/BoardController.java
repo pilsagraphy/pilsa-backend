@@ -95,11 +95,12 @@ public class BoardController {
     @Operation(summary = "게시글 전체 조회 (페이징/검색/정렬)",
             description = """
                     공통게시판 페이지 진입·페이지 이동·검색·카테고리 필터 변경 시마다 호출하는 글 목록 API입니다.
-                    categoryId(카테고리 필터), keyword(제목·내용 검색), sort(created=최신순, viewCount=조회순)를 지원합니다.
+                    categoryId(카테고리 필터), keyword(제목·내용 검색), sort(created=최신순, viewCount=조회순),
+                    readScope(공개 범위 필터)를 지원합니다.
 
                     ### 요청 예시
                     ```
-                    GET /api/user/boards/2/posts?page=1&size=10&categoryId=4&keyword=검색어&sort=created
+                    GET /api/user/boards/2/posts?page=1&size=10&categoryId=4&keyword=검색어&sort=created&readScope=STUDENT
                     ```
 
                     ### 응답 예시
@@ -109,12 +110,17 @@ public class BoardController {
                       "posts": [
                         {"postId": 171, "title": "제목", "authorName": "홍길동", "likeCount": 2,
                          "viewCount": 15, "commentCount": 4, "categoryName": "일상", "isPinned": false,
-                         "isAnonymous": false, "hasAttachment": true, "hasImage": false, "created": "2026-08-14T10:12:30"}
+                         "isAnonymous": false, "hasAttachment": true, "hasImage": false, "readScope": "MEMBER", "created": "2026-08-14T10:12:30"}
                       ]
                     }
                     ```
                     ※ isAnonymous=true 인 글은 authorName 이 서버에서 "익명"으로 마스킹되어 내려갑니다.
                     ※ 목록에는 created(작성일)만 내려가고, updated(수정일)는 상세 조회에서만 내려갑니다.
+                    ※ readScope: 글의 공개 범위 — MEMBER(전체 공개) / STUDENT(재학생 전용) / ALUMNI(동문회 전용).
+                      목록에는 **내가 볼 수 있는 글만** 내려갑니다(관리자·작성자 본인은 범위와 무관하게 열람).
+                      게시판 목록 API 의 allowPostScope=true 인 게시판에서만 MEMBER 가 아닌 값이 나옵니다.
+
+                    실패: 400 {"message":"공개 범위 값이 올바르지 않습니다. (MEMBER=전체 / STUDENT=재학생 / ALUMNI=동문회)"}
                     """)
     @GetMapping("/posts")
     public ResponseEntity<BoardPageResponse> getAllPosts(
@@ -128,10 +134,13 @@ public class BoardController {
             @Parameter(description = "검색어 (제목·내용, 선택)", example = "정기모임")
             @RequestParam(value = "keyword", required = false) String keyword,
             @Parameter(description = "정렬 기준: created(최신순, 기본값), viewCount(조회순)", example = "created")
-            @RequestParam(value = "sort", defaultValue = "created") String sort) {
-        log.info("게시글 목록 조회 요청 - boardId: {}, page: {}, size: {}, categoryId: {}, keyword: {}, sort: {}",
-                boardId, page, size, categoryId, keyword, sort);
-        BoardPageResponse response = boardService.getPostList(boardId, page, size, categoryId, keyword, sort);
+            @RequestParam(value = "sort", defaultValue = "created") String sort,
+            @Parameter(description = "공개 범위 필터 (선택): MEMBER(전체 공개 글) / STUDENT(재학생 전용 글) / ALUMNI(동문회 전용 글). "
+                    + "미입력 시 내가 볼 수 있는 글 전부", example = "STUDENT")
+            @RequestParam(value = "readScope", required = false) String readScope) {
+        log.info("게시글 목록 조회 요청 - boardId: {}, page: {}, size: {}, categoryId: {}, keyword: {}, sort: {}, readScope: {}",
+                boardId, page, size, categoryId, keyword, sort, readScope);
+        BoardPageResponse response = boardService.getPostList(boardId, page, size, categoryId, keyword, sort, readScope);
         log.info("게시글 조회 성공 - 현재 페이지 데이터 개수: {}", response.getPosts().size());
         return ResponseEntity.ok(response);
     }
@@ -152,7 +161,7 @@ public class BoardController {
                     {
                       "postId": 171, "boardId": 2, "title": "제목", "content": "본문",
                       "userId": 85, "authorName": "홍길동", "categoryName": "일상",
-                      "isAnonymous": false, "isPinned": false,
+                      "isAnonymous": false, "isPinned": false, "readScope": "MEMBER",
                       "viewCount": 15, "likeCount": 2, "isLiked": true,
                       "commentCount": 3,
                       "created": "2026-08-14T10:12:30", "updated": "2026-08-14T11:02:11",
@@ -175,6 +184,7 @@ public class BoardController {
                       prevPost=이 글보다 먼저 쓰인 글, nextPost=나중에 쓰인 글. 첫 글이면 prevPost, 마지막 글이면 nextPost 가 null.
                       상단 고정(중요) 글도 작성일 자리에 그대로 섞여 나오므로 목록에 보이는 순서와는 다를 수 있습니다.
                     ※ 상세에서만 created(작성일)와 updated(수정일)가 함께 내려갑니다.
+                    ※ readScope 상 볼 수 없는 글(예: 재학생이 동문회 전용 글 조회)은 404 입니다 — 글의 존재를 알리지 않습니다.
                     ※ attachments 에는 **본문에 삽입된 이미지가 포함되지 않습니다** — 본문에 이미 보이는 이미지가
                       첨부 목록에 중복 노출되지 않게 서버가 걸러냅니다(첨부 목록용 파일만).
                     ※ attachments 의 fileUrl 은 인증형 조회 API 주소(/api/user/files/{id})입니다 — fetch 에
@@ -249,6 +259,7 @@ public class BoardController {
                     content: ## 마크다운 본문         ← 필수, 마크다운 문자열
                     categoryId: 4
                     isAnonymous: false
+                    readScope: STUDENT               ← 선택(기본 MEMBER). MEMBER=전체 공개 / STUDENT=재학생 전용 / ALUMNI=동문회 전용
                     attachmentIds: 31, 32            ← 선택, 에디터에서 선업로드한 파일 연결 (권장)
                     files: 자료.pdf, 사진.png         ← 선택, 이 요청에 함께 올리는 첨부(기존 방식, 계속 지원)
                     draftId: 7                       ← 선택, 임시저장에서 발행할 때만. 발행 성공 시 이 초안 자동 삭제 + 첨부 이관
@@ -282,6 +293,10 @@ public class BoardController {
                     실패: 400 {"message":"제목은 200자를 넘을 수 없습니다."}
                     실패: 400 {"message":"내용은 필수입니다."}
                     실패: 403 {"message":"이 게시판에 글을 등록할 권한이 없습니다."}
+                    실패: 403 {"message":"내 신분과 다른 공개 범위는 선택할 수 없습니다."}
+
+                    ※ readScope 는 allowPostScope=true 인 게시판에서만 적용됩니다(그 외 게시판은 값을 보내도 MEMBER 로 저장).
+                      일반 회원은 MEMBER 또는 자기 신분(STUDENT/ALUMNI)만, 관리자는 셋 다 고를 수 있습니다.
                     """)
     @PostMapping(value = "/posts", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<BoardResponse> createPost(
@@ -310,6 +325,7 @@ public class BoardController {
                     content: ## 수정된 마크다운 본문     ← 필수, 마크다운 문자열
                     categoryId: 4
                     isAnonymous: false
+                    readScope: MEMBER                   ← 선택. 안 보내면 기존 공개 범위 유지
                     deleteAttachmentIds: 18, 19         ← 삭제할 기존 첨부 id만
                     attachmentIds: 33                   ← 수정 중 새로 선업로드한 파일
                     files: 새파일.pdf                   ← 이 요청에 함께 올리는 첨부(기존 방식)

@@ -28,6 +28,7 @@ public class BoardDetailResponse {
     private String categoryName;
     private Boolean isAnonymous;
     private Boolean isPinned;
+    private String readScope;       // 글 공개 범위 MEMBER(전체) / STUDENT(재학생 전용) / ALUMNI(동문회 전용)
 
     private int viewCount;
     private int likeCount;

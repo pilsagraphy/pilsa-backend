@@ -90,6 +90,12 @@ com.back
 ### 게시판은 하드코딩하지 않는다
 - `BoardType` enum은 **제거됨**. 게시판별 정책(열람·작성 권한, 익명/비밀댓글/첨부/카테고리 사용, 기본 카테고리,
   노출 순서)은 전부 `boards` 테이블 컬럼이며 `BoardPolicy`로 읽는다.
+- **글별 공개 범위**(`posts.read_scope`: MEMBER=전체 / STUDENT=재학생 전용 / ALUMNI=동문회 전용)는
+  `boards.allow_post_scope=1` **이고** 게시판이 `read_scope='MEMBER'` 일 때만 쓴다(`BoardPolicy.isPostScopeAllowed`).
+  볼 수 있는 글 = 관리자 / MEMBER 글 / 내 신분과 같은 범위 / 내가 쓴 글. 규칙은 `PostViewer.canSee`(자바)와
+  `BoardMapper.xml` 의 `postVisibleTo`(SQL) 두 곳이 정본이며 **항상 같이 고친다**. 게시글을 읽는 쿼리를 새로 만들면
+  `postVisibleTo` 를 반드시 include 한다. 못 보는 글은 403 이 아니라 404(존재 비노출).
+  일반 회원은 MEMBER 또는 자기 신분만 고를 수 있고, 목록 필터는 `GET .../posts?readScope=`.
 - 관리자가 `/api/admin/boards`로 게시판을 만들면 코드 수정·재배포 없이 `/api/user/boards/{boardId}/**`가 즉시 동작한다.
 - 프론트는 게시판 메뉴를 하드코딩할 수 없다 — `GET /api/user/boards`(열람 가능 게시판 목록, canWrite 포함)로 그린다.
 - `boards.name`은 화면에 그대로 노출하는 **한글명**(공지사항/자유게시판/정보게시판).

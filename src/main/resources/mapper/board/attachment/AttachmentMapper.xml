@@ -23,7 +23,9 @@
                a.file_size     AS fileSize,
                a.state         AS state,
                p.state         AS postState,
-               p.board_id      AS boardId
+               p.board_id      AS boardId,
+               p.read_scope    AS postReadScope,
+               p.user_id       AS postAuthorId
         FROM attachments a
         LEFT JOIN posts p ON a.post_id = p.post_id
         WHERE a.attachment_id = #{fileId}

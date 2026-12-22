@@ -66,6 +66,7 @@ public class BoardPolicyService {
             summary.setCategoryMode(policy.getCategoryMode());
             summary.setAllowAnonymous(policy.getAllowAnonymous());
             summary.setAllowPrivateComment(policy.getAllowPrivateComment());
+            summary.setAllowPostScope(policy.isPostScopeAllowed());
             result.add(summary);
         }
         return result;

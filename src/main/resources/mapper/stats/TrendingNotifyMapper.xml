@@ -22,6 +22,7 @@
             GROUP BY s.post_id
         ) t
         JOIN posts p ON p.post_id = t.post_id AND p.state = 'normal'
+                     AND p.read_scope = 'MEMBER' -- 재학생·동문회 전용 글은 전체 알림에 싣지 않는다
         ORDER BY t.score DESC, p.post_id DESC
         LIMIT #{limit}
     </select>
@@ -33,6 +34,7 @@
         FROM posts p
         WHERE p.board_id = #{boardId}
           AND p.state = 'normal'
+          AND p.read_scope = 'MEMBER'
           AND p.created_at >= DATE_SUB(NOW(), INTERVAL #{days} DAY)
         ORDER BY (p.view_count
                   + 5 * (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.post_id)

@@ -50,11 +50,12 @@ public class BoardListController {
                     [
                       {"boardId": 1, "boardName": "공지사항", "displayOrder": 1, "canWrite": false,
                        "allowComment": true, "allowAttachment": true, "categoryMode": false,
-                       "allowAnonymous": false, "allowPrivateComment": false}
+                       "allowAnonymous": false, "allowPrivateComment": false, "allowPostScope": false}
                     ]
                     ```
                     ※ canWrite: 현재 사용자가 이 게시판에 글을 쓸 수 있는가 (작성 버튼 노출 판단)
                     ※ categoryMode/allowAnonymous/allowPrivateComment: 글쓰기·댓글 UI 의 옵션 노출 여부
+                    ※ allowPostScope: 글쓰기의 공개 범위 선택(전체/재학생/동문회)과 목록의 공개 범위 필터 노출 여부
                     """)
     @GetMapping
     public ResponseEntity<List<BoardSummaryResponse>> getBoards() {
