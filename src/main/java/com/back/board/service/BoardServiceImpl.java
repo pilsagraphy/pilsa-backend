@@ -25,6 +25,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 게시판 통합 서비스.
@@ -82,25 +83,32 @@ public class BoardServiceImpl implements BoardService {
         if (num < 1 || num > MAX_TOP_POSTS) {
             throw new BoardException("조회 개수는 1 이상 " + MAX_TOP_POSTS + " 이하여야 합니다.", HttpStatus.BAD_REQUEST);
         }
-        return boardMapper.findTopPosts(boardId, num);
+        return boardMapper.findTopPosts(boardId, num, PostViewer.current());
     }
 
     // 게시판 전체 목록 조회
     @Override
-    public BoardPageResponse getPostList(Long boardId, int page, int size, Long categoryId, String keyword, String sort) {
+    public BoardPageResponse getPostList(Long boardId, int page, int size, Long categoryId, String keyword,
+                                         String sort, String readScope) {
         boardPolicyService.requireReadable(boardId);
+
+        // 공개 범위 필터: 빈 값이면 "내가 볼 수 있는 글 전부". 볼 수 없는 범위를 골라도
+        // 아래 viewer 조건이 함께 걸리므로 남의 전용 글이 새지 않는다(내 글만 나온다).
+        readScope = normalizeReadScope(readScope);
+        PostViewer viewer = PostViewer.current();
 
         // 보정하지 않으면 ?size=-1 이 LIMIT -1 로, 큰 page 는 넘친 OFFSET 음수로 나가 둘 다 500 이 된다
         page = PageUtils.clampPage(page);
         size = PageUtils.clampSize(size);
 
-        int totalCount = boardMapper.countPosts(boardId, categoryId, keyword);
+        int totalCount = boardMapper.countPosts(boardId, categoryId, keyword, readScope, viewer);
         int totalPages = (int) Math.ceil((double) totalCount / size);
 
         // 글이 없는 게시판도 정상 상태다 (새로 만든 게시판은 항상 0건) → 빈 목록으로 응답
         List<BoardListResponse> posts = totalCount == 0
                 ? List.of()
-                : boardMapper.findAllPosts(boardId, categoryId, PageUtils.offset(page, size), size, keyword, sort);
+                : boardMapper.findAllPosts(boardId, categoryId, PageUtils.offset(page, size), size, keyword, sort,
+                        readScope, viewer);
 
         BoardPageResponse response = new BoardPageResponse();
         response.setTotalPages(totalPages);
@@ -121,7 +129,7 @@ public class BoardServiceImpl implements BoardService {
         boardPolicyService.requireReadable(boardId);
         Long currentUserId = AuthUtils.currentUserId();
 
-        BoardDetailResponse detail = boardMapper.findPostDetailById(postId, boardId);
+        BoardDetailResponse detail = boardMapper.findPostDetailById(postId, boardId, PostViewer.current());
         if (detail == null) {
             // 알림·링크를 타고 온 사람에게 '없는 글'과 '지워진 글'은 다른 말이다 (2026-09-20 PM).
             // 지워졌거나 가려진 글은 410 으로, 왜 안 보이는지 문장에 담아 준다
@@ -252,11 +260,12 @@ public class BoardServiceImpl implements BoardService {
         applyWritePolicy(policy, request);
         // 투표는 글을 만들기 전에 검사한다 — 파일까지 저장한 뒤에 400 이 나면 롤백 보상에 기대게 된다
         PollRequest poll = pollService.normalize(request.getPoll());
+        request.setReadScope(resolveReadScopeForCreate(policy, request.getReadScope()));
         boolean pinned = resolvePinned(policy, request.getCategoryId());
         // 알림은 '중요' 글과 알림 카테고리(allow_notify, 예: 동문회 공지 '회보') 글에서 관리자가 고른다 (PM 2026-12-22)
         boolean notifiable = pinned || resolveNotifiable(policy, request.getCategoryId());
         // 알림 대상은 글을 만들기 전에 판정한다 — 못 보내는 대상이면 403 으로 돌려보내고 글도 남기지 않는다
-        String notifyTarget = notifiable ? resolveNotifyTarget(policy, request.getNotifyTarget(), request.getNotify(), true) : null;
+        String notifyTarget = notifiable ? resolveNotifyTarget(policy, request.getReadScope(), request.getNotifyTarget(), request.getNotify(), true) : null;
 
         boardMapper.insertPost(request, userId, boardId, pinned);
         if (poll != null) {
@@ -293,8 +302,11 @@ public class BoardServiceImpl implements BoardService {
      * 중요 글 알림 대상 — 볼 수 있는 쪽 안에서만 (재학생 공지 → 재학생, 동문회 공지 → 동문회, 같이 쓰는 게시판 → 양쪽 후보).
      * 레벨 1·2 는 자기 신분에게만, 레벨 3 은 후보 어디에나 (NotifyTarget). null 이면 안 보낸다.
      */
-    private String resolveNotifyTarget(BoardPolicy policy, String requested, Boolean legacyNotify, boolean sendByDefault) {
-        String visibleScope = policy.isScopedToOneType() ? policy.getReadScope() : NotifyTarget.MEMBER;
+    private String resolveNotifyTarget(BoardPolicy policy, String postReadScope, String requested,
+                                       Boolean legacyNotify, boolean sendByDefault) {
+        // 볼 수 있는 쪽 = 게시판 범위, 같이 쓰는 게시판이면 글별 공개 범위 — 글을 못 보는 신분에게 알림이 가지 않게 한다
+        String visibleScope = policy.isScopedToOneType() ? policy.getReadScope()
+                : postReadScope != null ? postReadScope : NotifyTarget.MEMBER;
         return NotifyTarget.resolve(requested, legacyNotify, sendByDefault,
                 AuthUtils.memberType(), AuthUtils.adminLevel(), visibleScope);
     }
@@ -390,12 +402,16 @@ public class BoardServiceImpl implements BoardService {
             request.setIsAnonymous(false);
         }
         boolean pinned = resolvePinned(policy, request.getCategoryId());
+        // 공개 범위를 먼저 확정한다 — 알림 대상 판정이 이 값을 본다 (미전송이면 기존 값)
+        request.setReadScope(resolveReadScopeForUpdate(policy, postId, request.getReadScope()));
         boolean notifiable = pinned || resolveNotifiable(policy, request.getCategoryId());
         // 알림은 관리자가 정한다(notify). 안 보내오면(구버전) 새로 알림 대상(중요·알림 카테고리)이 될 때만 —
         // 이미 알림 대상이던 글을 고칠 때마다 알리면 시끄럽다
         boolean newlyNotifiable = notifiable && !boardMapper.isPostNotifiable(postId);
         String notifyTarget = notifiable
-                ? resolveNotifyTarget(policy, request.getNotifyTarget(), request.getNotify(), newlyNotifiable)
+                ? resolveNotifyTarget(policy,
+                        request.getReadScope() != null ? request.getReadScope() : boardMapper.findPostReadScope(postId),
+                        request.getNotifyTarget(), request.getNotify(), newlyNotifiable)
                 : null;
 
         // 투표 바꾸기도 저장 전에 검사한다. 표가 생긴 투표는 바꾸거나 뺄 수 없다 (409)
@@ -609,17 +625,18 @@ public class BoardServiceImpl implements BoardService {
 
     // ---- 내부 헬퍼 ----
 
-    // 게시글이 URL의 게시판 소속 + normal 상태인지 확인 (read_scope 우회·블라인드/삭제 글 조작 차단)
+    // 게시글이 URL의 게시판 소속 + normal 상태 + 내가 볼 수 있는 공개 범위인지 확인
+    // (read_scope 우회·블라인드/삭제 글 조작 차단. 좋아요·댓글·수정·삭제가 전부 이 가드를 지난다)
     // 타 게시판 글이면 대상의 존재 자체를 노출하지 않기 위해 403이 아니라 404로 응답한다
     private void requirePostInBoard(Long postId, Long boardId) {
-        if (!boardMapper.existsNormalPostInBoard(postId, boardId)) {
+        if (!boardMapper.existsNormalPostInBoard(postId, boardId, PostViewer.current())) {
             throw new BoardException("존재하지 않는 게시글입니다.", HttpStatus.NOT_FOUND);
         }
     }
 
     // 댓글 버전 동일 가드
     private void requireCommentInBoard(Long commentId, Long boardId) {
-        if (!boardMapper.existsNormalCommentInBoard(commentId, boardId)) {
+        if (!boardMapper.existsNormalCommentInBoard(commentId, boardId, PostViewer.current())) {
             throw new BoardException("존재하지 않는 댓글입니다.", HttpStatus.NOT_FOUND);
         }
     }
@@ -656,6 +673,65 @@ public class BoardServiceImpl implements BoardService {
             return policy.getDefaultCategoryId();
         }
         return requestedCategoryId;
+    }
+
+    // ---- 글별 공개 범위 (posts.read_scope) ----
+
+    private static final Set<String> POST_READ_SCOPES =
+            Set.of(BoardPolicy.SCOPE_MEMBER, BoardPolicy.SCOPE_STUDENT, BoardPolicy.SCOPE_ALUMNI);
+
+    // 빈 값은 null(=지정 안 함)로, 그 외에는 허용된 세 값 중 하나여야 한다
+    private String normalizeReadScope(String readScope) {
+        if (readScope == null || readScope.isBlank()) {
+            return null;
+        }
+        String value = readScope.trim().toUpperCase();
+        if (!POST_READ_SCOPES.contains(value)) {
+            throw new BoardException("공개 범위 값이 올바르지 않습니다. (MEMBER=전체 / STUDENT=재학생 / ALUMNI=동문회)",
+                    HttpStatus.BAD_REQUEST);
+        }
+        return value;
+    }
+
+    /**
+     * 등록 시 공개 범위 결정.
+     * 공개 범위를 쓰지 않는 게시판은 요청값과 무관하게 전체 공개(MEMBER)다(프론트가 잘못 보내도 정책이 이긴다).
+     */
+    private String resolveReadScopeForCreate(BoardPolicy policy, String requested) {
+        if (!policy.isPostScopeAllowed()) {
+            return BoardPolicy.SCOPE_MEMBER;
+        }
+        String scope = normalizeReadScope(requested);
+        if (scope == null) {
+            return BoardPolicy.SCOPE_MEMBER;
+        }
+        requireSelectableScope(scope);
+        return scope;
+    }
+
+    /**
+     * 수정 시 공개 범위 결정. null 을 돌려주면 기존 값을 건드리지 않는다.
+     * 값을 바꾸지 않은 수정은 항상 통과시킨다 — 재학생 전용으로 쓴 뒤 졸업한 작성자가
+     * 본문만 고치는데 "고를 수 없는 범위"라며 막히면 안 된다.
+     */
+    private String resolveReadScopeForUpdate(BoardPolicy policy, Long postId, String requested) {
+        if (!policy.isPostScopeAllowed()) {
+            return null;
+        }
+        String scope = normalizeReadScope(requested);
+        if (scope == null || scope.equals(boardMapper.findPostReadScope(postId))) {
+            return null;
+        }
+        requireSelectableScope(scope);
+        return scope;
+    }
+
+    // 일반 회원은 전체 공개 또는 자기 신분 전용만 고를 수 있다. 관리자는 모든 범위를 고를 수 있다.
+    private void requireSelectableScope(String scope) {
+        if (BoardPolicy.SCOPE_MEMBER.equals(scope) || AuthUtils.isAdmin() || scope.equals(AuthUtils.memberType())) {
+            return;
+        }
+        throw new BoardException("내 신분과 다른 공개 범위는 선택할 수 없습니다.", HttpStatus.FORBIDDEN);
     }
 
     /**

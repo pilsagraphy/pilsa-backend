@@ -45,6 +45,11 @@ public class BoardUpdateRequest {
     // 신분 전용 게시판은 그 신분만, 같이 쓰는 게시판은 레벨 3 만 고를 수 있고 레벨 1·2 는 자기 신분에게만 (PM 2026-11-29)
     private String notifyTarget;
 
+    // 보내지 않으면(null) 기존 공개 범위를 그대로 둔다. 규칙은 등록(BoardRequest)과 같다
+    @Schema(description = "공개 범위 (선택). 미전송 시 기존 값 유지. MEMBER / STUDENT / ALUMNI",
+            requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true, example = "MEMBER")
+    private String readScope;
+
     @Schema(description = "새로 추가할 첨부파일 (선택). 기존 첨부는 유지됩니다",
             requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true)
     private List<MultipartFile> files;

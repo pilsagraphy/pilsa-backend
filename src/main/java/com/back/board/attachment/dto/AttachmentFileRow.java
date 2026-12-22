@@ -25,4 +25,6 @@ public class AttachmentFileRow {
     private String state;       // 첨부 자체의 상태 normal / deleted
     private String postState;   // 연결된 글의 상태 (선업로드면 null)
     private Long boardId;       // 연결된 글의 게시판 (선업로드면 null)
+    private String postReadScope; // 연결된 글의 공개 범위 (선업로드면 null)
+    private Long postAuthorId;    // 연결된 글의 작성자 (선업로드면 null)
 }

@@ -110,7 +110,7 @@ public class AdminBoardController {
                       "boardId":4,"boardName":"동문 게시판","postCount":12,
                       "readScope":"ALUMNI","writeLevel":0,"displayOrder":4,
                       "allowComment":true,"allowAttachment":true,"categoryMode":false,
-                      "defaultCategoryId":null,"allowAnonymous":false,"allowPrivateComment":false
+                      "defaultCategoryId":null,"allowAnonymous":false,"allowPrivateComment":false,"allowPostScope":false
                     }
                     ```
 

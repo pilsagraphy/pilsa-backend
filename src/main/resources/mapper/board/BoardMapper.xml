@@ -17,7 +17,19 @@
         default_category_id   AS defaultCategoryId,
         allow_anonymous       AS allowAnonymous,
         allow_private_comment AS allowPrivateComment,
+        allow_post_scope      AS allowPostScope,
         state
+    </sql>
+
+    <!-- 글별 공개 범위(posts.read_scope) 필터 — 게시글을 읽는 모든 쿼리가 공유한다.
+         볼 수 있는 글: 관리자 / 전체 공개(MEMBER) / 내 신분과 같은 범위 / 내가 쓴 글.
+         자바 쪽 같은 규칙은 PostViewer.canSee 다. 둘은 항상 같이 고친다.
+         alias 는 posts 테이블 별칭이다. -->
+    <sql id="postVisibleTo">
+        AND (#{viewer.admin}
+             OR ${alias}.read_scope = 'MEMBER'
+             OR ${alias}.read_scope = #{viewer.memberType}
+             OR ${alias}.user_id = #{viewer.userId})
     </sql>
 
     <select id="findBoardPolicy" resultType="com.back.board.dto.BoardPolicy">
@@ -118,6 +130,7 @@
         LEFT JOIN categories c ON c.category_id = p.category_id AND c.is_active = 1
         WHERE p.board_id = #{boardId}
           AND p.state = 'normal'
+          <include refid="postVisibleTo"><property name="alias" value="p"/></include>
         ORDER BY p.is_pinned DESC, p.created_at DESC, p.post_id DESC
         LIMIT #{limit}
     </select>
@@ -127,6 +140,7 @@
         SELECT EXISTS (
             SELECT 1 FROM posts
             WHERE post_id = #{postId} AND board_id = #{boardId} AND state = 'normal'
+            <include refid="postVisibleTo"><property name="alias" value="posts"/></include>
         )
     </select>
 
@@ -139,6 +153,7 @@
               AND p.board_id = #{boardId}
               AND c.state = 'normal'
               AND p.state = 'normal'
+              <include refid="postVisibleTo"><property name="alias" value="p"/></include>
         )
     </select>
 
@@ -152,6 +167,7 @@
         p.is_anonymous AS isAnonymous,
         p.view_count AS viewCount,
         p.is_pinned AS isPinned,
+        p.read_scope AS readScope,
         p.created_at AS created,
         c.name AS categoryName,
         <!-- 목록의 첨부 아이콘: 첨부 목록에 노출되는 파일이 살아 있을 때만 true.
@@ -173,6 +189,10 @@
         LEFT JOIN categories c ON p.category_id = c.category_id
         WHERE p.board_id = #{boardId}
           AND p.state = 'normal'
+          <include refid="postVisibleTo"><property name="alias" value="p"/></include>
+        <if test="readScope != null">
+            AND p.read_scope = #{readScope}
+        </if>
         <if test="categoryId != null">
             AND p.category_id = #{categoryId}
         </if>
@@ -193,6 +213,10 @@
         FROM posts
         WHERE board_id = #{boardId}
           AND state = 'normal'
+          <include refid="postVisibleTo"><property name="alias" value="posts"/></include>
+        <if test="readScope != null">
+            AND read_scope = #{readScope}
+        </if>
         <if test="categoryId != null">
             AND category_id = #{categoryId}
         </if>
@@ -229,6 +253,7 @@
         p.updated_at AS updated,
         p.is_anonymous AS isAnonymous,
         p.is_pinned AS isPinned,
+        p.read_scope AS readScope,
         ct.name AS categoryName,
         <!-- 이전글/다음글은 목록 정렬과 무관하게 **작성일(created_at) 순**으로만 잇는다 (PM 확정).
              중요(is_pinned)도 보지 않는다 — 상단 고정은 목록 노출 순서일 뿐이고, 상세 하단 내비게이션은
@@ -238,14 +263,17 @@
              created_at 이 같으면 post_id 로 갈라 순서를 확정한다 — 같은 초에 등록된 글이 있어도
              prev/next 가 서로 어긋나거나 한쪽을 건너뛰지 않게 하는 장치다.
              board_id 로 게시판마다 분리되고, state='normal' 만 대상이다(블라인드·삭제 글은 건너뛴다).
+             공개 범위상 못 보는 글도 건너뛴다 — 안 그러면 이전/다음 링크가 404 로 이어진다.
              (board_id, created_at) 복합 인덱스(idx_posts_board_created)를 그대로 타는 형태다. -->
         (SELECT sub.post_id FROM posts sub
         WHERE sub.board_id = #{boardId} AND sub.state = 'normal'
+        <include refid="postVisibleTo"><property name="alias" value="sub"/></include>
         AND (sub.created_at &lt; p.created_at
         OR (sub.created_at = p.created_at AND sub.post_id &lt; p.post_id))
         ORDER BY sub.created_at DESC, sub.post_id DESC LIMIT 1) AS prevPostId,
         (SELECT sub.post_id FROM posts sub
         WHERE sub.board_id = #{boardId} AND sub.state = 'normal'
+        <include refid="postVisibleTo"><property name="alias" value="sub"/></include>
         AND (sub.created_at &gt; p.created_at
         OR (sub.created_at = p.created_at AND sub.post_id &gt; p.post_id))
         ORDER BY sub.created_at ASC, sub.post_id ASC LIMIT 1) AS nextPostId
@@ -255,6 +283,7 @@
         WHERE p.post_id = #{postId}
         AND p.board_id = #{boardId}
         AND p.state = 'normal'
+        <include refid="postVisibleTo"><property name="alias" value="p"/></include>
     </select>
 
     <!-- 첨부파일 목록 조회.
@@ -332,9 +361,9 @@
 
     <!-- 게시글 등록 (모든 게시판 공통: 사용하지 않는 컬럼은 기본값이 들어감) -->
     <insert id="insertPost" useGeneratedKeys="true" keyProperty="request.postId">
-        INSERT INTO posts (title, content, user_id, board_id, category_id, is_anonymous, is_pinned, created_at)
+        INSERT INTO posts (title, content, user_id, board_id, category_id, is_anonymous, is_pinned, read_scope, created_at)
         VALUES (#{request.title}, #{request.content}, #{userId}, #{boardId},
-                #{request.categoryId}, #{request.isAnonymous}, #{isPinned}, NOW())
+                #{request.categoryId}, #{request.isAnonymous}, #{isPinned}, #{request.readScope}, NOW())
     </insert>
 
     <!-- 발행 시점에 함께 올린 첨부. 선업로드 경로(AttachmentMapper.insertPending)와 달리
@@ -389,6 +418,10 @@
         WHERE p.post_id = #{postId}
     </select>
 
+    <select id="findPostReadScope" resultType="string">
+        SELECT read_scope FROM posts WHERE post_id = #{postId}
+    </select>
+
     <!-- 게시글 수정. 블라인드/삭제 처리된 글은 작성자도 수정 불가(state = normal 조건)
          - 조치된 콘텐츠를 몰래 덮어쓰는 것을 방지 (moderation_log 증적 보호) -->
     <update id="updatePost">
@@ -399,6 +432,8 @@
             <if test="request.categoryId != null">category_id = #{request.categoryId},</if>
             is_anonymous = #{request.isAnonymous},
             is_pinned = #{isPinned},
+            <!-- null 이면 기존 공개 범위 유지 (공개 범위를 쓰지 않는 게시판 / 값을 안 보낸 수정) -->
+            <if test="request.readScope != null">read_scope = #{request.readScope},</if>
             updated_at = NOW()
         </set>
         WHERE post_id = #{postId}

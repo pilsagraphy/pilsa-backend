@@ -50,6 +50,13 @@ public class BoardRequest {
     // 신분 전용 게시판은 그 신분만, 같이 쓰는 게시판은 레벨 3 만 고를 수 있고 레벨 1·2 는 자기 신분에게만 (PM 2026-11-29)
     private String notifyTarget;
 
+    // 글별 공개 범위. 게시판이 허용(allowPostScope)할 때만 의미가 있고, 그 외 게시판은 항상 MEMBER 로 저장된다.
+    // 일반 회원은 MEMBER 또는 자기 신분만 고를 수 있다(재학생이 '동문회 전용' 글을 쓰면 자기도 못 본다)
+    @Schema(description = "공개 범위 (선택, 기본 MEMBER). MEMBER=전체 공개 / STUDENT=재학생 전용 / ALUMNI=동문회 전용. "
+            + "공개 범위를 허용한 게시판(allowPostScope)에서만 적용되며, 일반 회원은 MEMBER 또는 자기 신분만 선택 가능",
+            requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true, example = "MEMBER")
+    private String readScope;
+
     @Schema(description = "첨부파일 목록 (선택). 발행 시점에 함께 올리는 방식 — 선업로드(attachmentIds)와 병행 가능",
             requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true)
     private List<MultipartFile> files;

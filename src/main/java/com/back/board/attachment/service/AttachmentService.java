@@ -6,6 +6,7 @@ import com.back.board.attachment.dto.AttachmentUploadResponse;
 import com.back.board.attachment.dto.PendingAttachmentRow;
 import com.back.board.attachment.mapper.AttachmentMapper;
 import com.back.board.dto.BoardPolicy;
+import com.back.board.dto.PostViewer;
 import com.back.board.exception.BoardException;
 import com.back.board.service.BoardPolicyService;
 import com.back.global.security.AuthUtils;
@@ -149,6 +150,10 @@ public class AttachmentService {
                 throw notFound();
             }
             if (!policy.canRead(AuthUtils.memberType(), AuthUtils.adminLevel())) {
+                throw notFound();
+            }
+            // 글별 공개 범위 — 글을 못 보는 사람은 그 글의 첨부·본문 이미지도 못 받는다
+            if (!PostViewer.current().canSee(row.getPostReadScope(), row.getPostAuthorId())) {
                 throw notFound();
             }
         }

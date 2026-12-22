@@ -37,6 +37,7 @@ public class BoardPolicy {
     private Long defaultCategoryId;       // 카테고리 미선택 시 기본값 (null이면 미사용)
     private Boolean allowAnonymous;       // 익명 작성 허용
     private Boolean allowPrivateComment;  // 비밀댓글 허용
+    private Boolean allowPostScope;       // 글별 공개 범위(전체/재학생/동문회) 선택 허용
     private String state;                 // normal / deleted
 
     /** 회원에게 보이는 이름 — member_name 이 있으면 그것, 없으면 name */
@@ -77,6 +78,15 @@ public class BoardPolicy {
 
     public boolean isPrivateCommentAllowed() {
         return Boolean.TRUE.equals(allowPrivateComment);
+    }
+
+    /**
+     * 글별 공개 범위를 쓸 수 있는 게시판인가.
+     * 재학생·졸업생이 함께 보는(MEMBER) 게시판에서만 의미가 있다 — 이미 한쪽 신분 전용인 게시판은
+     * 더 좁힐 대상이 없으므로 플래그가 켜져 있어도 쓰지 않는다.
+     */
+    public boolean isPostScopeAllowed() {
+        return Boolean.TRUE.equals(allowPostScope) && SCOPE_MEMBER.equals(readScope);
     }
 
     /**

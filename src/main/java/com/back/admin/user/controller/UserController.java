@@ -38,8 +38,9 @@ public class UserController {
 
                     ### 요청 예시
                     ```
-                    GET /api/admin/users?page=1&size=10&keyword=검색어&sort=latest
+                    GET /api/admin/users?page=1&size=10&keyword=검색어&sort=latest&memberType=STUDENT&adminLevel=0
                     ```
+                    - memberType(신분)·adminLevel(관리 레벨)은 선택 필터다. 둘 다 주면 AND 로 걸리고, totalCount/totalPages 도 필터 결과 기준이다.
 
                     ### 응답 예시
                     ```json
@@ -53,6 +54,9 @@ public class UserController {
                     ```
 
                     memberType: STUDENT(재학생) | ALUMNI(졸업생). adminLevel: 0=일반, 1~3=관리자. banStatus: none | temporary | permanent.
+
+                    실패: 400 {"message":"유효하지 않은 회원 구분 값입니다. (STUDENT/ALUMNI)"}
+                         400 {"message":"관리 권한 레벨은 0~3 이어야 합니다."}
                     """)
     @GetMapping("/api/admin/users")
     public ResponseEntity<UserPageResponse> getUsers(
@@ -63,9 +67,14 @@ public class UserController {
             @Parameter(description = "이름/아이디 등 검색어", example = "홍길동")
             @RequestParam(value = "keyword", required = false) String keyword,
             @Parameter(description = "정렬 기준 (기본 latest)", example = "latest")
-            @RequestParam(value = "sort", defaultValue = "latest") String sort) {
-        log.info("회원 목록 조회 요청 - page: {}, size: {}, keyword: {}, sort: {}", page, size, keyword, sort);
-        UserPageResponse response = userService.getUsers(page, size, keyword, sort);
+            @RequestParam(value = "sort", defaultValue = "latest") String sort,
+            @Parameter(description = "신분 필터 (선택): STUDENT(재학생) / ALUMNI(동문회). 미입력 시 전체", example = "STUDENT")
+            @RequestParam(value = "memberType", required = false) String memberType,
+            @Parameter(description = "관리 레벨 필터 (선택): 0(일반회원) / 1 / 2 / 3. 미입력 시 전체", example = "1")
+            @RequestParam(value = "adminLevel", required = false) Integer adminLevel) {
+        log.info("회원 목록 조회 요청 - page: {}, size: {}, keyword: {}, sort: {}, memberType: {}, adminLevel: {}",
+                page, size, keyword, sort, memberType, adminLevel);
+        UserPageResponse response = userService.getUsers(page, size, keyword, sort, memberType, adminLevel);
         log.info("회원 목록 조회 성공 - 총 {}명, 현재 페이지 {}건", response.getTotalCount(), response.getMembers().size());
         return ResponseEntity.ok(response);
     }

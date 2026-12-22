@@ -45,14 +45,18 @@ public interface BoardMapper {
     AdjacentPostResponse findAdjacentPost(@Param("postId") Long postId);
 
     /** 상단 N개 (개수는 프론트 요청값). is_pinned 우선 정렬 */
-    List<BoardTopPostResponse> findTopPosts(@Param("boardId") Long boardId, @Param("limit") int limit);
+    List<BoardTopPostResponse> findTopPosts(@Param("boardId") Long boardId, @Param("limit") int limit,
+                                            @Param("viewer") PostViewer viewer);
 
     // 게시글이 URL의 게시판 소속 + 노출(normal) 상태인지 — 좋아요/댓글/수정/삭제 공통 가드.
     // 이 검증이 없으면 열람 가능한 게시판 URL에 타 게시판 postId를 넣어 read_scope를 우회할 수 있다.
-    boolean existsNormalPostInBoard(@Param("postId") Long postId, @Param("boardId") Long boardId);
+    // 글별 공개 범위(posts.read_scope)도 여기서 함께 본다 — 못 보는 글은 "없는 글"과 똑같이 취급한다.
+    boolean existsNormalPostInBoard(@Param("postId") Long postId, @Param("boardId") Long boardId,
+                                    @Param("viewer") PostViewer viewer);
 
     // 댓글이 URL의 게시판 게시글에 달린 normal 댓글인지 — 댓글 수정/삭제 가드
-    boolean existsNormalCommentInBoard(@Param("commentId") Long commentId, @Param("boardId") Long boardId);
+    boolean existsNormalCommentInBoard(@Param("commentId") Long commentId, @Param("boardId") Long boardId,
+                                       @Param("viewer") PostViewer viewer);
 
     // 게시글 전체 목록 조회 (페이징, 카테고리 필터, 검색, 정렬 포함)
     List<BoardListResponse> findAllPosts(
@@ -61,20 +65,25 @@ public interface BoardMapper {
             @Param("offset") int offset,
             @Param("size") int size,
             @Param("keyword") String keyword,
-            @Param("sort") String sort
+            @Param("sort") String sort,
+            @Param("readScope") String readScope,
+            @Param("viewer") PostViewer viewer
     );
 
     // 게시글 총 개수 조회 (페이징 계산용)
     int countPosts(
             @Param("boardId") Long boardId,
             @Param("categoryId") Long categoryId,
-            @Param("keyword") String keyword
+            @Param("keyword") String keyword,
+            @Param("readScope") String readScope,
+            @Param("viewer") PostViewer viewer
     );
 
     // 게시글 단일 상세 조회 (이전글/다음글 포함 — 이웃 글은 항상 작성일 순이라 목록 sort 를 받지 않는다)
     BoardDetailResponse findPostDetailById(
             @Param("postId") Long postId,
-            @Param("boardId") Long boardId
+            @Param("boardId") Long boardId,
+            @Param("viewer") PostViewer viewer
     );
 
     // 게시글 조회수 증가
@@ -115,6 +124,9 @@ public interface BoardMapper {
 
     // 알림 문구용 — 그 글이 어느 게시판의 무슨 글인지. { boardName, postTitle }
     java.util.Map<String, Object> findPostNotificationContext(@Param("postId") Long postId);
+
+    // 글의 현재 공개 범위 (수정 시 "값을 바꾸지 않은 경우"를 가려내기 위함)
+    String findPostReadScope(@Param("postId") Long postId);
 
     // 게시글 수정. isPinned 는 카테고리로 재판정된 값 (중요 → 일반 카테고리로 바꾸면 자동 해제)
     int updatePost(@Param("postId") Long postId,

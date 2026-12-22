@@ -8,7 +8,9 @@
     <select id="findCandidates" resultType="com.back.stats.trending.dto.TrendingCandidate">
         SELECT p.post_id      AS postId,
                p.board_id     AS boardId,
-               b.read_scope   AS readScope,
+               <!-- 글별 공개 범위가 걸린 글은 그 범위가 곧 열람 대상이다(게시판은 MEMBER 일 때만 글별 범위를 쓴다).
+                    조회 API 의 권한 필터가 이 스냅샷만 보고 거르므로, 게시판 범위가 아니라 실효 범위를 남긴다 -->
+               CASE WHEN p.read_scope &lt;&gt; 'MEMBER' THEN p.read_scope ELSE b.read_scope END AS readScope,
                p.created_at   AS createdAt,
                p.view_count   AS viewCount,
                (SELECT COUNT(*) FROM post_likes pl WHERE pl.post_id = p.post_id) AS likeCount,

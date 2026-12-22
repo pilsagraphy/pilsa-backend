@@ -79,6 +79,7 @@ public class AdminBoardService {
         board.setDefaultCategoryId(request.getDefaultCategoryId());
         board.setAllowAnonymous(Boolean.TRUE.equals(request.getAllowAnonymous()));
         board.setAllowPrivateComment(Boolean.TRUE.equals(request.getAllowPrivateComment()));
+        board.setAllowPostScope(Boolean.TRUE.equals(request.getAllowPostScope()));
 
         adminBoardMapper.insertBoard(board);
 
@@ -130,6 +131,7 @@ public class AdminBoardService {
         patch.setDefaultCategoryId(request.getDefaultCategoryId());
         patch.setAllowAnonymous(request.getAllowAnonymous());
         patch.setAllowPrivateComment(request.getAllowPrivateComment());
+        patch.setAllowPostScope(request.getAllowPostScope());
 
         adminBoardMapper.updateBoard(boardId, patch);
 
@@ -212,6 +214,7 @@ public class AdminBoardService {
         response.setDefaultCategoryId(policy.getDefaultCategoryId());
         response.setAllowAnonymous(policy.getAllowAnonymous());
         response.setAllowPrivateComment(policy.getAllowPrivateComment());
+        response.setAllowPostScope(policy.getAllowPostScope());
         return response;
     }
 

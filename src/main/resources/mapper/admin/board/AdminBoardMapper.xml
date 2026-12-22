@@ -15,12 +15,13 @@
     <insert id="insertBoard" useGeneratedKeys="true" keyProperty="board.boardId">
         INSERT INTO boards (name, member_name, read_scope, write_level, display_order,
                             allow_comment, allow_attachment, category_mode,
-                            default_category_id, allow_anonymous, allow_private_comment, state)
+                            default_category_id, allow_anonymous, allow_private_comment, allow_post_scope, state)
         VALUES (#{board.name}, #{board.memberName}, #{board.readScope}, #{board.writeLevel},
                 COALESCE(#{board.displayOrder},
                          (SELECT * FROM (SELECT COALESCE(MAX(display_order),0)+1 FROM boards WHERE state = 'normal') t)),
                 #{board.allowComment}, #{board.allowAttachment}, #{board.categoryMode},
-                #{board.defaultCategoryId}, #{board.allowAnonymous}, #{board.allowPrivateComment}, 'normal')
+                #{board.defaultCategoryId}, #{board.allowAnonymous}, #{board.allowPrivateComment},
+                #{board.allowPostScope}, 'normal')
     </insert>
     <update id="updateBoard">
         UPDATE boards
@@ -38,6 +39,7 @@
             <if test="board.defaultCategoryId != null">default_category_id = #{board.defaultCategoryId},</if>
             <if test="board.allowAnonymous != null">allow_anonymous = #{board.allowAnonymous},</if>
             <if test="board.allowPrivateComment != null">allow_private_comment = #{board.allowPrivateComment},</if>
+            <if test="board.allowPostScope != null">allow_post_scope = #{board.allowPostScope},</if>
             board_id = board_id
         </set>
         WHERE board_id = #{boardId} AND state = 'normal'
