@@ -46,11 +46,13 @@ public class BoardController {
                     ### 응답 예시
                     ```json
                     [
-                      {"categoryId": 4, "name": "일상", "code": "DAILY"},
-                      {"categoryId": 5, "name": "질문", "code": "QUESTION"}
+                      {"categoryId": 4, "name": "일상", "code": "DAILY", "notifiable": false},
+                      {"categoryId": 5, "name": "질문", "code": "QUESTION", "notifiable": false}
                     ]
                     ```
                     ※ code=PINNED 카테고리는 관리자(admin_level≥1)에게만 포함 — 선택 시 상단 고정 글로 등록됩니다.
+                    ※ notifiable=true 면 관리자가 그 카테고리로 글을 올릴 때 알림(notifyTarget)을 고를 수 있습니다 —
+                      '중요'는 늘 true, 그 밖에는 categories.allow_notify=1 인 카테고리(예: 동문회 공지 '회보').
                     """)
     @GetMapping("/categories")
     public ResponseEntity<List<CategoryResponse>> getCategories(

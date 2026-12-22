@@ -253,8 +253,10 @@ public class BoardServiceImpl implements BoardService {
         // 투표는 글을 만들기 전에 검사한다 — 파일까지 저장한 뒤에 400 이 나면 롤백 보상에 기대게 된다
         PollRequest poll = pollService.normalize(request.getPoll());
         boolean pinned = resolvePinned(policy, request.getCategoryId());
+        // 알림은 '중요' 글과 알림 카테고리(allow_notify, 예: 동문회 공지 '회보') 글에서 관리자가 고른다 (PM 2026-12-22)
+        boolean notifiable = pinned || resolveNotifiable(policy, request.getCategoryId());
         // 알림 대상은 글을 만들기 전에 판정한다 — 못 보내는 대상이면 403 으로 돌려보내고 글도 남기지 않는다
-        String notifyTarget = pinned ? resolveNotifyTarget(policy, request.getNotifyTarget(), request.getNotify(), true) : null;
+        String notifyTarget = notifiable ? resolveNotifyTarget(policy, request.getNotifyTarget(), request.getNotify(), true) : null;
 
         boardMapper.insertPost(request, userId, boardId, pinned);
         if (poll != null) {
@@ -278,7 +280,7 @@ public class BoardServiceImpl implements BoardService {
             attachmentService.syncInlineAttachments(request.getPostId(), request.getContent());
         }
 
-        // '중요' 로 올라온 글은 고른 쪽(재학생/동문회/전체) 회원에게 알린다 — '안 보냄' 이면 안 보낸다 (PM 2026-09-21 · 11-29)
+        // '중요'·알림 카테고리로 올라온 글은 고른 쪽(재학생/동문회/전체) 회원에게 알린다 — '안 보냄' 이면 안 보낸다 (PM 2026-09-21 · 11-29 · 12-22)
         if (notifyTarget != null) {
             notifyPinnedPost(notifyTarget, request.getPostId(), boardId, userId, false);
         }
@@ -388,10 +390,12 @@ public class BoardServiceImpl implements BoardService {
             request.setIsAnonymous(false);
         }
         boolean pinned = resolvePinned(policy, request.getCategoryId());
-        // 알림은 관리자가 정한다(notify). 안 보내오면(구버전) 새로 중요가 붙을 때만 — 이미 중요였던 글을 고칠 때마다 알리면 시끄럽다
-        boolean newlyPinned = pinned && !boardMapper.isPostPinned(postId);
-        String notifyTarget = pinned
-                ? resolveNotifyTarget(policy, request.getNotifyTarget(), request.getNotify(), newlyPinned)
+        boolean notifiable = pinned || resolveNotifiable(policy, request.getCategoryId());
+        // 알림은 관리자가 정한다(notify). 안 보내오면(구버전) 새로 알림 대상(중요·알림 카테고리)이 될 때만 —
+        // 이미 알림 대상이던 글을 고칠 때마다 알리면 시끄럽다
+        boolean newlyNotifiable = notifiable && !boardMapper.isPostNotifiable(postId);
+        String notifyTarget = notifiable
+                ? resolveNotifyTarget(policy, request.getNotifyTarget(), request.getNotify(), newlyNotifiable)
                 : null;
 
         // 투표 바꾸기도 저장 전에 검사한다. 표가 생긴 투표는 바꾸거나 뺄 수 없다 (409)
@@ -413,7 +417,7 @@ public class BoardServiceImpl implements BoardService {
             pollService.replace(PollService.TARGET_POST, postId, authorId, poll);
         }
         if (notifyTarget != null) {
-            notifyPinnedPost(notifyTarget, postId, boardId, authorId, !newlyPinned);
+            notifyPinnedPost(notifyTarget, postId, boardId, authorId, !newlyNotifiable);
         }
 
         // 첨부는 증분 처리: 지운 것만 소프트삭제하고, 새로 올린 것만 추가한다
@@ -663,6 +667,16 @@ public class BoardServiceImpl implements BoardService {
         return categoryId != null
                 && AuthUtils.isAdmin()
                 && boardMapper.isPinnedCategory(categoryId, policy.getBoardId());
+    }
+
+    /**
+     * 알림 카테고리 판정 — 상단 고정은 아니지만 관리자가 알림을 고를 수 있는 카테고리(categories.allow_notify=1).
+     * 예: 동문회 공지사항 '회보' (PM 2026-12-22). 일반 회원이 골라도 알림은 나가지 않는다.
+     */
+    private boolean resolveNotifiable(BoardPolicy policy, Long categoryId) {
+        return categoryId != null
+                && AuthUtils.isAdmin()
+                && boardMapper.isNotifyCategory(categoryId, policy.getBoardId());
     }
 
 }

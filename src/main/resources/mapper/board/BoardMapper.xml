@@ -40,7 +40,8 @@
     <select id="findCategoriesByBoardId" resultType="com.back.board.dto.CategoryResponse">
         SELECT category_id AS categoryId,
                name,
-               code
+               code,
+               (code = 'PINNED' OR allow_notify = 1) AS notifiable
         FROM categories
         WHERE board_id = #{boardId}
           AND is_active = 1
@@ -360,8 +361,25 @@
     </select>
 
     <!-- 알림 문구용 — 그 글이 어느 게시판의 무슨 글인지 (제목: "[자유게시판] 종강하고싶어요") -->
-    <select id="isPostPinned" resultType="boolean">
-        SELECT EXISTS (SELECT 1 FROM posts WHERE post_id = #{postId} AND is_pinned = 1)
+    <!-- 관리자가 알림을 고를 수 있는 카테고리인가 — '중요'(PINNED)는 늘, 그 밖에는 allow_notify=1 인 것만 (PM 2026-12-22 '회보') -->
+    <select id="isNotifyCategory" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM categories
+            WHERE category_id = #{categoryId}
+              AND board_id = #{boardId}
+              AND is_active = 1
+              AND (code = 'PINNED' OR allow_notify = 1)
+        )
+    </select>
+
+    <!-- 수정 전 글이 이미 알림 대상이었나 — 상단 고정이거나 알림 카테고리에 있던 글 -->
+    <select id="isPostNotifiable" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM posts p
+                     LEFT JOIN categories c ON c.category_id = p.category_id
+            WHERE p.post_id = #{postId}
+              AND (p.is_pinned = 1 OR c.allow_notify = 1)
+        )
     </select>
 
     <select id="findPostNotificationContext" resultType="map">
